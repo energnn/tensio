@@ -1,0 +1,4 @@
+zone_name;voltage_level_id;active_units;inactive_units
+Z1;VL10;B10-G;
+Z2;VL138;B138-G;
+Z3;VL141;B141-G;

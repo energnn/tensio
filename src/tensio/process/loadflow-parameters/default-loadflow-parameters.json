@@ -1,0 +1,37 @@
+{
+  "version": "1.10",
+  "voltageInitMode" : "DC_VALUES",
+  "transformerVoltageControlOn": true,
+  "useReactiveLimits" : true,
+  "twtSplitShuntAdmittance" : true,
+  "componentMode" : "MAIN_SYNCHRONOUS",
+  "hvdcAcEmulation" : true,
+
+  "extensions": {
+    "open-load-flow-parameters": {
+      "slackDistributionFailureBehavior": "FAIL",
+      "maxOuterLoopIterations": 40,
+      "transformerVoltageControlMode" : "AFTER_GENERATOR_VOLTAGE_CONTROL",
+
+      "stateVectorScalingMode" : "MAX_VOLTAGE_CHANGE",
+      "maxVoltageChangeStateVectorScalingMaxDv" : "0.4",
+      "maxVoltageChangeStateVectorScalingMaxDphi" : "1",
+
+      "transformerVoltageControlUseInitialTapPosition" : true,
+      "generatorVoltageControlMinNominalVoltage" : 120,
+      "fictitiousGeneratorVoltageControlCheckMode" : "FORCED",
+
+      "minRealisticVoltage" : 0.8,
+      "maxRealisticVoltage" : 1.2,
+      "minNominalVoltageRealisticVoltageCheck": 180,
+      
+      "disableInconsistentVoltageControls" : true,
+      "extrapolateReactiveLimits" : true,
+
+      "secondaryVoltageControl": true,
+      "networkCacheEnabled": true,
+      "voltageRemoteControl": true,
+      "reactivePowerDispatchMode": "K_EQUAL_PROPORTION"
+    }
+  }
+}

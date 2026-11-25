@@ -1,0 +1,133 @@
+# Training config for the end-to-end smoke tests (tests/test_train_smoke.py): the trainer (GNN + optimiser)
+# and the `problem` block TensioProcess.build_from_files consumes. No feature store, tracker or checkpoints.
+trainer:
+
+  _target_: energnn.trainer.Trainer
+
+  model:
+    _target_: energnn.model.GNN
+
+    normalizer:
+      _target_: energnn.model.TDigestNormalizer
+      in_structure:
+        _target_: tensio.graphs.context_structure
+      n_breakpoints: 200
+      update_limit: 51
+      saturation_strategy: hard
+      clip_min: -1.5
+      clip_max: 1.5
+
+    encoder:
+      _target_: energnn.model.MLPEncoder
+      in_structure:
+        _target_: tensio.graphs.context_structure
+      hidden_sizes: [128, 128]
+      activation:
+        _target_: flax.nnx.leaky_relu
+        _partial_: true
+        negative_slope: 0.2
+      out_size: 64
+      use_bias: True
+      final_activation: Null
+      seed: 0
+
+    coupler:
+      _target_: energnn.model.NODECoupler
+      phi:
+        _target_: energnn.model.utils.MLP
+        in_size: 64
+        hidden_sizes: []
+        activation:
+          _target_: flax.nnx.leaky_relu
+          _partial_: true
+          negative_slope: 0.2
+        out_size: 64
+        use_bias: True
+        final_activation:
+          _target_: flax.nnx.tanh
+          _partial_: true
+        seed: 0
+      message_functions:
+        - _target_: energnn.model.LocalSumMessagePassingFunction
+          in_graph_structure:
+            _target_: tensio.graphs.context_structure
+          in_array_size: 64
+          hidden_sizes: [128, 128]
+          activation:
+            _target_: flax.nnx.leaky_relu
+            _partial_: true
+            negative_slope: 0.2
+          out_size: 64
+          use_bias: True
+          final_activation: Null
+          outer_activation:
+            _target_: flax.nnx.tanh
+            _partial_: true
+          encoded_feature_size: 64
+          seed: 0
+      dt: 0.05
+      stepsize_controller:
+        _target_: diffrax._step_size_controller.ConstantStepSize
+      solver:
+        _target_: diffrax._solver.Euler
+      adjoint:
+        _target_: diffrax._adjoint.RecursiveCheckpointAdjoint
+      max_steps: 1000
+
+    decoder:
+      _target_: energnn.model.MLPEquivariantDecoder
+      in_graph_structure:
+        _target_: tensio.graphs.context_structure
+      in_array_size: 64
+      hidden_sizes: [128, 128]
+      activation:
+        _target_: flax.nnx.leaky_relu
+        _partial_: true
+        negative_slope: 0.2
+      out_structure:
+        _target_: tensio.graphs.decision_structure
+      use_bias: True
+      final_activation: Null
+      encoded_feature_size: 64
+      seed: 0
+
+  gradient_transformation:
+    _target_: optax.chain
+    _args_:
+      - _target_: optax.adam
+        learning_rate: 3e-4
+
+# ---------------------------------------------------------------------------
+# Problem configuration — the same `cfg` TensioProcess.build_from_files consumes
+# The objective and relaxation factors are baked into each instance at dataset-build
+# time; TensioProblemLoader(problem_cfg=...) re-applies them to every batch.
+# ---------------------------------------------------------------------------
+problem:
+  controllable_shunts:
+    init_shunt_factor: 1.0
+    delta_shunt_factor: 0.3812170009079423
+    beta: 1.2353644914522877
+    alpha_reg: 0.03633372134111206
+
+  controllable_lines:
+    init_lines_factor: 1.0
+    delta_lines_factor: 0.0586364749859439
+    beta: 1.436771041819254
+    alpha_reg: 0.019648012470947676
+
+  controllable_secondary_voltage_control_zones:
+    init_svc_zones_factor: 1.0
+    delta_svc_zones_factor: 1.1401719069583078
+    beta: 1.0
+
+  objective_function:
+    min_nominal_v: 200.0  # kV — only voltage levels ABOVE this are monitored / optimised
+    countries: [FR]
+    exclude_branches_near_fictitious_injection: true
+    fictitious_p0_threshold: 10.0   # MW   — |sum of a VL's fictitious p0| above this taints the VL
+    fictitious_q0_threshold: 10.0   # MVar — same, on q0 (either one is enough to taint)
+    epsilon_i: 0.05
+    epsilon_v: 0.05
+    lambda_i: 1.0
+    lambda_v: 1.0
+    lambda_j: 0.01

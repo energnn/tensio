@@ -4,12 +4,71 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tensio"
-version = "0.0.1"
-description = "tensio"
+dynamic = ["version"]
+description = "Tertiary voltage control as an energnn problem: a differentiable AC load flow over network levers."
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.11"
 license = "MPL-2.0"
-authors = [{ name = "Gautier Bureau", email = "gautier.bureau@rte-france.com" }]
+license-files = ["LICENSE"]
+authors = [
+    { name = "Gautier Bureau", email = "gautier.bureau@rte-france.com" },
+    { name = "Balthazar DONON", email = "balthazar.donon@rte-france.com" },
+    { name = "Geoffroy JAMGOTCHIAN", email = "geoffroy.jamgotchian@rte-france.com" },
+    { name = "Steve NOUATIN", email = "steve.nouatin_externe@rte-france.com" },
+]
+dependencies = [
+    "energnn>=0.5.0",
+    "energnn-feature-store-client",
+    "pypowsybl>=1.17.0",
+    "pypowsybl-to-energnn",
+    "jax>=0.10.2",
+    "numpy",
+    "pandas",
+    "omegaconf",
+    "hydra-core",
+    "flatdict",
+    "ray>=2.46.0",
+]
+
+[project.optional-dependencies]
+gpu = ["energnn[gpu]"]
+
+[tool.hatch.version]
+path = "src/tensio/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tensio"]
+
+[tool.uv.sources]
+pypowsybl-to-energnn = { git = "https://github.com/energnn/pypowsybl-to-energnn", branch = "element-classes" }
+energnn-feature-store-client = { git = "https://github.com/energnn/energnn-feature-store", branch = "main", subdirectory = "client" }
+
+[dependency-groups]
+dev = [
+    "ruff",
+    "pytest>=8.3.5",
+    "pytest-timeout>=2.4.0",
+    "pytest-cov>=6.0.0",
+]
+
+[tool.uv]
+default-groups = ["dev"]
+# pypowsybl-to-energnn's element-classes branch points energnn at its git main; keep the PyPI release.
+override-dependencies = ["energnn>=0.5.0"]
+
+[tool.ruff]
+line-length = 127
+lint.extend-ignore = ["E203", "E701"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+timeout = 120
+
+[tool.coverage.run]
+source = ["tensio"]
+branch = true
+relative_files = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

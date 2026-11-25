@@ -1,0 +1,324 @@
+# Copyright (c) 2026, RTE (http://www.rte-france.com)
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+# SPDX-License-Identifier: MPL-2.0
+#
+"""Round-trip tests for :meth:`TensioProblem.save` / :meth:`TensioProblem.load`.
+
+Covers two *different* topologies — IEEE-118 (the main fixture) and IEEE-300 — so the serialisation is
+exercised on networks of very different size/shape. For each, the instance is serialised in every
+supported IIDM format and reloaded; the reconstruction must be faithful (same context, a finite gradient
+over every lever family, run hyperparameters still overridable via :meth:`apply_run_config`). A final
+test assembles a heterogeneous [IEEE-118, IEEE-300] batch straight from saved instances — the loader's
+path (``TensioProblemBatch.create`` -> ``SavedSource`` -> ``TensioProblem.load``).
+
+IEEE-300 is made load-flow-suitable on the fly (``_ieee300_tensio_network``) by disabling ratio-tap-changer
+regulation (the scoring load-flow params set ``transformer_voltage_control_on``, which does not converge on
+IEEE-300's transformers). The test config sets no ``countries`` filter, so IEEE-300's untagged substations
+are monitored as they are.
+"""
+
+import os
+import pickle
+
+import numpy as np
+import pandas as pd
+import pypowsybl.network as pn
+import pytest
+from omegaconf import DictConfig
+
+from tensio.problem import TensioProblem
+from tensio.problem_io import CODE_VERSION
+from tensio.process import TensioProcess
+
+_CFG = DictConfig(
+    {
+        "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 0.2},
+        "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 0.4},
+        "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
+        "objective_function": {
+            "epsilon_i": 0.05,
+            "epsilon_v": 0.05,
+            "lambda_i": 1.0,
+            "lambda_v": 1.0,
+            "lambda_j": 0.01,
+        },
+    }
+)
+
+_TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+_DATA = os.path.join(_TESTS_DIR, "data")
+_IEEE118 = (
+    os.path.join(_DATA, "networks", "ieee118.xiidm"),
+    os.path.join(_DATA, "config", "controllable_lines.csv"),
+    os.path.join(_DATA, "config", "controllable_shunts.csv"),
+    os.path.join(_DATA, "config", "secondary_voltage_control_zones.csv"),
+)
+_IEEE300_CFG_DIR = os.path.join(_DATA, "config", "ieee300")
+
+_DECISION_FAMILIES = frozenset(
+    {"controllable_shunts", "controllable_lines", "controllable_secondary_voltage_control_zones"}
+)
+
+
+def _ieee300_tensio_network(path: str) -> str:
+    """Write a load-flow-suitable IEEE-300 (tap regulation off) to *path*; return it."""
+    n = pn.create_ieee300()
+    # TODO: remove once pypowsybl reads a ratio tap changer without a regulated side again
+    # (1.17.0 per-unit regression): reading all columns throws on IEEE-300.
+    rtc = n.get_ratio_tap_changers(attributes=["regulating"])
+    if len(rtc):
+        n.update_ratio_tap_changers(pd.DataFrame({"regulating": [False] * len(rtc)}, index=rtc.index))
+    n.save(path, format="XIIDM")
+    return path
+
+
+@pytest.fixture(scope="module")
+def ieee118_problem() -> TensioProblem:
+    network_path, lines_path, shunts_path, secondary_voltage_control_path = _IEEE118
+    return TensioProblem.create(
+        network_path=network_path, lines_path=lines_path, shunts_path=shunts_path,
+        secondary_voltage_control_path=secondary_voltage_control_path, cfg=_CFG
+    )
+
+
+@pytest.fixture(scope="module")
+def ieee300_problem(tmp_path_factory) -> TensioProblem:
+    network_path = _ieee300_tensio_network(str(tmp_path_factory.mktemp("ieee300") / "ieee300_fr.xiidm"))
+    return TensioProblem.create(
+        network_path=network_path,
+        lines_path=os.path.join(_IEEE300_CFG_DIR, "controllable_lines.csv"),
+        shunts_path=os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),
+        secondary_voltage_control_path=os.path.join(_IEEE300_CFG_DIR, "secondary_voltage_control_zones.csv"),
+        cfg=_CFG,
+    )
+
+
+@pytest.fixture(scope="module", params=["ieee118", "ieee300"])
+def problem(request, ieee118_problem, ieee300_problem) -> TensioProblem:
+    return {"ieee118": ieee118_problem, "ieee300": ieee300_problem}[request.param]
+
+
+def _assert_context_equal(a, b) -> None:
+    assert set(a.hyper_edge_sets) == set(b.hyper_edge_sets)
+    for key in a.hyper_edge_sets:
+        fa = a.hyper_edge_sets[key].feature_array
+        fb = b.hyper_edge_sets[key].feature_array
+        if fa is None or fb is None:  # e.g. the controllable_* placeholders — no context features
+            assert fa is None and fb is None, key
+            continue
+        fa, fb = np.asarray(fa), np.asarray(fb)
+        assert fa.shape == fb.shape, key
+        assert np.allclose(fa, fb, atol=1e-6, equal_nan=True), key
+
+
+def test_load_from_zip(ieee118_problem: TensioProblem, tmp_path) -> None:
+    # The feature store's download_dataset writes each instance as a zip FILE (unzip=False), exactly as
+    # `shutil.make_archive(dir, "zip", dir)` would — contents at the archive root. load() must accept that
+    # zip directly (via is_zipfile), not only an unpacked directory. Regression for the training-eval
+    # NotADirectoryError on trainDir/<uuid>/state.pkl.
+    import shutil
+
+    ctx0, _ = ieee118_problem.get_context()
+
+    out = tmp_path / "instance"
+    ieee118_problem.save(path=str(out), iidm_format="JIIDM")
+    zip_base = tmp_path / "instance_zip"
+    shutil.make_archive(str(zip_base), "zip", str(out))  # -> instance_zip.zip, files at root
+    zip_path = str(zip_base) + ".zip"
+
+    loaded = TensioProblem.load(path=zip_path)  # a FILE, not a directory
+    ctx1, _ = loaded.get_context()
+    _assert_context_equal(ctx0, ctx1)
+
+    zero_decision, _ = loaded.get_zero_decision()
+    grad, _ = loaded.get_gradient(decision=zero_decision)
+    assert _DECISION_FAMILIES <= set(grad.hyper_edge_sets)
+
+
+def test_load_migrates_svc_pilot_nominal_v(ieee118_problem: TensioProblem, tmp_path) -> None:
+    """Old saved instances predate ControllableSecondaryVoltageControlZones.pilot_nominal_v."""
+    out = tmp_path / "old_instance"
+    ieee118_problem.save(path=str(out), iidm_format="JIIDM")
+
+    state_path = out / "state.pkl"
+    with open(state_path, "rb") as f:
+        state = pickle.load(f)
+    state["controllable_secondary_voltage_control_zones"].pop("pilot_nominal_v", None)
+    with open(state_path, "wb") as f:
+        pickle.dump(state, f)
+
+    loaded = TensioProblem.load(path=str(out))
+    zero_decision, _ = loaded.get_zero_decision()
+    values = loaded.process.lever_metric_values(zero_decision)
+
+    nominal_v = values["controllable_secondary_voltage_control_zones"]["nominal_v"]
+    assert len(nominal_v) == len(loaded.process.controllable_secondary_voltage_control_zones.df)
+    assert hasattr(loaded.process.controllable_secondary_voltage_control_zones, "pilot_nominal_v")
+
+
+def test_load_reuses_serialized_context(ieee118_problem: TensioProblem, tmp_path, monkeypatch) -> None:
+    """Current instances must not pay the network-to-graph conversion cost on load."""
+    out = tmp_path / "instance_with_context"
+    ieee118_problem.save(path=str(out), iidm_format="JIIDM")
+
+    def unexpected_context_extraction(*args, **kwargs):
+        raise AssertionError("load should reuse the saved context")
+
+    monkeypatch.setattr("tensio.problem.TensioProcess.extract_context", unexpected_context_extraction)
+    loaded = TensioProblem.load(path=str(out))
+    _assert_context_equal(ieee118_problem.context, loaded.context)
+
+
+def test_load_rebuilds_context_for_legacy_instance(ieee118_problem: TensioProblem, tmp_path, monkeypatch, caplog) -> None:
+    """Instances written before context persistence remain loadable."""
+    out = tmp_path / "legacy_instance"
+    ieee118_problem.save(path=str(out), iidm_format="JIIDM")
+
+    state_path = out / "state.pkl"
+    with open(state_path, "rb") as f:
+        state = pickle.load(f)
+    state.pop("context")
+    with open(state_path, "wb") as f:
+        pickle.dump(state, f)
+
+    calls = 0
+    original_extract_context = TensioProcess.extract_context
+
+    def counted_context_extraction(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return original_extract_context(*args, **kwargs)
+
+    monkeypatch.setattr(TensioProcess, "extract_context", counted_context_extraction)
+    loaded = TensioProblem.load(path=str(out))
+    assert calls == 1
+    assert "has no saved context; rebuilding it from the network" in caplog.text
+    _assert_context_equal(ieee118_problem.context, loaded.context)
+
+
+@pytest.mark.parametrize("iidm_format", ["JIIDM", "BIIDM", "XIIDM"])
+def test_save_load_round_trip(problem: TensioProblem, tmp_path, iidm_format: str) -> None:
+    # Capture the context immediately before saving so it reflects the same network state that is
+    # serialised (get_gradient below would run a load flow and mutate the network, so keep it after).
+    ctx0, _ = problem.get_context()
+
+    out = tmp_path / f"instance_{iidm_format.lower()}"
+    problem.save(path=str(out), iidm_format=iidm_format)
+
+    ext = {"JIIDM": "jiidm", "BIIDM": "biidm", "XIIDM": "xiidm"}[iidm_format]
+    assert (out / f"network.{ext}.gz").exists()
+    assert (out / "state.pkl").exists()
+
+    loaded = TensioProblem.load(path=str(out))
+
+    # The reconstructed context matches the network that was saved.
+    ctx1, _ = loaded.get_context()
+    _assert_context_equal(ctx0, ctx1)
+
+    # The loaded problem produces a finite gradient over every lever family.
+    zero_decision, _ = loaded.get_zero_decision()
+    grad, _ = loaded.get_gradient(decision=zero_decision)
+    assert _DECISION_FAMILIES <= set(grad.hyper_edge_sets)
+    for key in _DECISION_FAMILIES:
+        arr = np.asarray(grad.hyper_edge_sets[key].feature_array)
+        assert np.all(np.isfinite(arr)), key
+
+    # Run hyperparameters stay overridable after load (apply_run_config).
+    assert loaded.process.objective_function.lambda_j == pytest.approx(0.01)
+    loaded.apply_run_config({"objective_function": {"lambda_j": 0.5}})
+    assert loaded.process.objective_function.lambda_j == pytest.approx(0.5)
+
+
+def test_batch_loads_two_topologies(ieee118_problem, ieee300_problem, tmp_path) -> None:
+    """A heterogeneous [IEEE-118, IEEE-300] batch assembles straight from saved instances — the loader's
+    path: TensioProblemBatch.create -> SavedSource -> TensioProblem.load."""
+    import ray
+    from energnn.graph import max_shape
+
+    from tensio.training.actor import TensioProblemRay
+    from tensio.training.batch import TensioProblemBatch
+    from tensio.training.collation import normalize_shape
+    from tensio.training.sources import SavedSource
+
+    path_118 = tmp_path / "member_ieee118"
+    path_300 = tmp_path / "member_ieee300"
+    ieee118_problem.save(path=str(path_118), iidm_format="JIIDM")
+    ieee300_problem.save(path=str(path_300), iidm_format="JIIDM")
+
+    # Per-family max shape across the two topologies (what the dataset would carry).
+    contexts = [ieee118_problem.get_context()[0], ieee300_problem.get_context()[0]]
+    zero_decisions = [ieee118_problem.get_zero_decision()[0], ieee300_problem.get_zero_decision()[0]]
+    context_max_shape = normalize_shape(max_shape([c.true_shape for c in contexts]))
+    zero_decision_max_shape = normalize_shape(max_shape([z.true_shape for z in zero_decisions]))
+
+    ray.init(num_cpus=2, log_to_driver=False, ignore_reinit_error=True)
+    try:
+        envs = [TensioProblemRay.remote() for _ in range(2)]
+        batch = TensioProblemBatch.create(
+            envs,
+            [SavedSource(str(path_118)), SavedSource(str(path_300))],
+            context_max_shape=context_max_shape,
+            zero_decision_max_shape=zero_decision_max_shape,
+        )
+
+        # Padding is the per-family max across the two very different networks.
+        hes = batch.context.hyper_edge_sets
+        assert hes["controllable_shunts"].n_obj == 14  # IEEE-300 drives it (14 > 118's 13)
+        assert hes["controllable_lines"].n_obj == 8     # IEEE-300 drives it (8 > 118's 4)
+        assert hes["controllable_secondary_voltage_control_zones"].n_obj == 3
+        assert batch.context.is_batch
+
+        grad, _ = batch.get_gradient(decision=batch.zero_decision)
+        assert grad.is_batch
+        assert _DECISION_FAMILIES <= set(grad.hyper_edge_sets)
+        l2 = np.sqrt(
+            sum(float(np.nansum(np.asarray(h.feature_array) ** 2)) for h in grad.hyper_edge_sets.values())
+        )
+        assert np.isfinite(l2) and l2 > 0.0
+    finally:
+        ray.shutdown()
+
+
+def test_load_upgrades_version_1(ieee118_problem: TensioProblem, tmp_path) -> None:
+    """A version 1 instance (secondary voltage control family under its old names) loads as the version 2 one
+    it becomes: same factors, score and gradient. Delete with problem_io's version 1 compatibility."""
+    out = tmp_path / "instance_v1"
+    ieee118_problem.save(path=str(out), iidm_format="JIIDM")
+    state_path = out / "state.pkl"
+    with open(state_path, "rb") as f:
+        state = pickle.load(f)
+    zones = state.pop("controllable_secondary_voltage_control_zones")
+    old_names = {"init_svc_zones_factor": "init_rst_zones_factor", "delta_svc_zones_factor": "delta_rst_zones_factor"}
+    state["controllable_rst_zones"] = {old_names.get(name, name): value for name, value in zones.items()}
+    state["meta"]["code_version"] = 1
+    with open(state_path, "wb") as f:
+        pickle.dump(state, f)
+
+    loaded = TensioProblem.load(path=str(out))
+    expected = ieee118_problem.process.controllable_secondary_voltage_control_zones
+    upgraded = loaded.process.controllable_secondary_voltage_control_zones
+    assert upgraded.init_svc_zones_factor == expected.init_svc_zones_factor
+    assert upgraded.delta_svc_zones_factor == expected.delta_svc_zones_factor
+    assert not hasattr(upgraded, "init_rst_zones_factor")
+
+    zero, _ = loaded.get_zero_decision()
+    assert loaded.get_score(decision=zero)[0] == pytest.approx(ieee118_problem.get_score(decision=zero)[0], rel=1e-12)
+    loaded_gradient, _ = loaded.get_gradient(decision=zero)
+    expected_gradient, _ = ieee118_problem.get_gradient(decision=zero)
+    for key, hes in expected_gradient.hyper_edge_sets.items():
+        np.testing.assert_allclose(loaded_gradient.hyper_edge_sets[key].feature_array, hes.feature_array, rtol=1e-9)
+
+
+def test_load_rejects_code_version_mismatch(ieee118_problem, tmp_path, monkeypatch) -> None:
+    out = tmp_path / "instance_versioned"
+    ieee118_problem.save(path=str(out), iidm_format="JIIDM")
+    monkeypatch.setattr("tensio.problem_io.CODE_VERSION", CODE_VERSION + 1)
+    with pytest.raises(ValueError, match="code version"):
+        TensioProblem.load(path=str(out))
+
+
+def test_save_rejects_unknown_format(ieee118_problem, tmp_path) -> None:
+    with pytest.raises(ValueError, match="Unsupported iidm_format"):
+        ieee118_problem.save(path=str(tmp_path / "bad"), iidm_format="CIM")
