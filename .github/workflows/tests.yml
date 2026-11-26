@@ -17,7 +17,8 @@ concurrency:
 jobs:
   quick:
     # The pull request check. Left out: tests/test_batch.py, whose Ray actors (1 GiB of "memory" each) wait
-    # forever on an 8 GB runner, and the two slowest files.
+    # forever on an 8 GB runner, the slowest file (tests/test_train_smoke.py) and the IEEE 300 batch
+    # (tests/test_batch_ieee300.py).
     name: Lint and quick tests
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
