@@ -51,10 +51,12 @@ class ControllableLines(_BinaryLevers):
         return cls(df=df[online], **cfg)
 
     def baseline_logit(self) -> np.ndarray:
+        """``init_lines_factor`` for every line."""
         return np.full(len(self.df), float(self.init_lines_factor))
 
     @property
     def delta_factor(self) -> float:
+        """``delta_lines_factor``."""
         return self.delta_lines_factor
 
     def switch_scale(self, network: pn.Network) -> np.ndarray:
@@ -63,6 +65,7 @@ class ControllableLines(_BinaryLevers):
         return 1.0 / np.hypot(rx["r"].to_numpy(), rx["x"].to_numpy())
 
     def inject_decision(self, decision: HyperEdgeSet, network: pn.Network) -> None:
+        """Connect both ends of each line whose logit under *decision* is > 0, disconnect the others."""
         on = self.activation_logit(decision) > 0.0
         network.update_lines(df=pd.DataFrame({"connected1": on, "connected2": on},
                                              index=pd.Index(self.df.index, name="id")))

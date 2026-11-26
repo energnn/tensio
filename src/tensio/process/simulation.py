@@ -65,6 +65,16 @@ def run_simulation(
     status_out: list | None = None,
     metrics_out: dict | None = None,
 ) -> bool:
+    """Run one AC load flow on *network*, in place, with OpenLoadFlow and :data:`TENSIO_DEFAULT_PARAMETERS`.
+
+    NaN bus voltages of the main synchronous component are first reset to nominal voltage.
+
+    :param network: Network to solve.
+    :param report_node: Optional pypowsybl ``ReportNode`` collecting the load-flow trace.
+    :param status_out: If given, the first component's status detail is appended to it.
+    :param metrics_out: If given, receives ``n_lf_iterations``.
+    :returns: Whether the first component converged.
+    """
     _remove_nans(network)
     kwargs = {"report_node": report_node} if report_node is not None else {}
     res = lf.run_ac(network, provider="OpenLoadFlow", parameters=TENSIO_DEFAULT_PARAMETERS, **kwargs)

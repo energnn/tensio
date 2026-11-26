@@ -25,16 +25,19 @@ import jax.numpy as jnp
 
 
 def voltage_term(v, v_min, v_max, epsilon_v, xp=jnp):
+    """Voltage dead-band term: squared excursion of ``v_norm`` outside ``[epsilon_v, 1 - epsilon_v]``."""
     v_norm = (v - v_min) / (v_max - v_min)
     return xp.nansum(xp.maximum(v_norm - (1.0 - epsilon_v), 0.0) ** 2 + xp.maximum(epsilon_v - v_norm, 0.0) ** 2)
 
 
 def current_term(i1, i2, lim1, lim2, epsilon_i, xp=jnp):
+    """Current overload term: squared excess of ``i/limit`` over ``1 - epsilon_i``, at both branch ends."""
     return xp.nansum(xp.maximum(i1 / lim1 - (1.0 - epsilon_i), 0.0) ** 2
                      + xp.maximum(i2 / lim2 - (1.0 - epsilon_i), 0.0) ** 2)
 
 
 def joule_term(p1, p2, xp=jnp):
+    """Joule losses ``Σ |p1 + p2|`` (MW)."""
     return xp.nansum(xp.abs(p1 + p2))
 
 
