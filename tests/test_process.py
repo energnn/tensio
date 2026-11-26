@@ -156,7 +156,7 @@ class TestExtractContext:
             "controllable_lines",
             "controllable_secondary_voltage_control_zones",
         ):
-            assert key in ctx.hyper_edge_sets, f"hyper_edge_set manquant : {key}"
+            assert key in ctx.hyper_edge_sets, f"missing hyper_edge_set: {key}"
 
 
 class TestGetScore:
