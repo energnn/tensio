@@ -201,3 +201,5 @@ class TensioProblem(TensioGraphs, Problem):
 
         for key in COMPONENTS:  # the config keys are the process attribute names
             _set_existing(getattr(self.process, key), run_cfg.get(key))
+        # New weights or lever factors make the solved operating point and the delta reference stale.
+        self.process.invalidate()

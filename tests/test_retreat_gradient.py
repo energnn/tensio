@@ -24,6 +24,7 @@ from omegaconf import DictConfig
 
 from tensio.problem import TensioProblem
 from tensio.process import process as process_module
+from tensio.process.gradient.adjoint import LoadFlowDiverged
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _NETWORK_PATH = os.path.join(_TESTS_DIR, "data", "networks", "ieee118.xiidm")
@@ -36,7 +37,7 @@ _CFG = DictConfig({
     "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
     "objective_function": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
 })
-_DIVERGE = RuntimeError("AC load flow diverged at the injected decision")
+_DIVERGE = LoadFlowDiverged("AC load flow diverged at the injected decision")
 
 
 @pytest.fixture(scope="module")

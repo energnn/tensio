@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 from omegaconf import DictConfig
 
+import tensio.process.process as process_module
 from tensio.process import ControllableLines, ControllableSecondaryVoltageControlZones, ControllableShunts, TensioProcess
 
 _CFG = DictConfig(
@@ -249,6 +250,43 @@ class TestGetScore:
     def test_zero_decision_delta_score_is_zero(self, process):
         _, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
         assert infos["compute_score"]["delta_score"] == pytest.approx(0.0, abs=1e-6)
+
+    def test_delta_is_measured_from_the_zero_decision(self, process):
+        """The same decision scored twice with info reports the same delta, its score minus the zero
+        decision's, whatever the network was left at by the previous call."""
+        zero = _make_zero_decision(process)
+        shifted = _make_zero_decision(process)
+        shifted.hyper_edge_sets["controllable_secondary_voltage_control_zones"].feature_array += 100.0
+        expected = process.get_score(decision=shifted)[0] - process.get_score(decision=zero)[0]
+        assert abs(expected) > 1e-5, "the shift must move the score for this test to mean anything"
+
+        deltas = [process.get_score(decision=shifted, get_info=True)[1]["compute_score"]["delta_score"]
+                  for _ in range(2)]
+        assert deltas == pytest.approx([expected, expected], abs=1e-7)
+
+    def test_a_diverged_load_flow_scores_nan(self, process, monkeypatch):
+        """A load flow that ends unconverged without raising scores NaN, not the finite sum of its
+        partly-NaN state, and the gradient at that decision retreats."""
+        monkeypatch.setattr(process_module, "run_simulation", lambda *args, **kwargs: False)
+        decision = _make_zero_decision(process)
+        decision.hyper_edge_sets["controllable_secondary_voltage_control_zones"].feature_array += 7.0  # not solved yet
+
+        score, infos = process.get_score(decision=decision)
+        assert np.isnan(score)
+        assert infos["compute_score"]["converged"] is False
+
+        _, ginfo = process.get_gradient(decision=decision)
+        assert ginfo["compute_gradient"]["retreat"] is True
+
+    def test_a_programming_error_is_raised_not_scored(self, process):
+        """Only a failure reported by pypowsybl scores NaN or retreats: a decision missing a lever family
+        is a caller bug and must raise."""
+        decision = _make_zero_decision(process)
+        del decision.hyper_edge_sets["controllable_lines"]
+        with pytest.raises(KeyError):
+            process.get_score(decision=decision)
+        with pytest.raises(KeyError):
+            process.get_gradient(decision=decision)
 
     def test_count_violations_matches_the_monitoring_metrics(self, process):
         """The score info carries no violation list; count_violations reads the solved state and agrees

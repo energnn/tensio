@@ -4,6 +4,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
+import copy
 import time
 
 import numpy as np
@@ -11,11 +12,12 @@ import pandas as pd
 import pypowsybl.network as pn
 from energnn.graph import Graph
 from omegaconf import DictConfig
+from pypowsybl import PyPowsyblError
 
 from tensio.preparation import prepare_network
 
 from ..conversion import TENSIO_INPUT_CONVERTER
-from .gradient.adjoint import decision_gradient
+from .gradient.adjoint import LoadFlowDiverged, decision_gradient
 from .gradient.retreat import retreat_gradient
 from .levers import ControllableLines, ControllableSecondaryVoltageControlZones, ControllableShunts
 from .objective.function import SCORE_TERMS, ObjectiveFunction
@@ -70,6 +72,8 @@ class TensioProcess:
         self._solved_key: "tuple | None" = None
         self._solved_converged: bool = False
         self._solved_n_lf_iterations: float = float("nan")
+        # Objective info at the zero decision, the reference of get_score's delta metrics (see _zero_decision_info).
+        self._zero_info: dict | None = None
 
     @classmethod
     def build_from_files(
@@ -145,15 +149,15 @@ class TensioProcess:
     def get_score(self, *, decision: Graph, get_info: bool = False, report_node=None) -> tuple[float, dict]:
         """Inject *decision* and evaluate the objective.
 
-        When ``get_info=True``, an extra AC load-flow is run on the pre-decision
-        state so that delta metrics can be computed (cost of one additional
-        simulation per call).
+        When ``get_info=True``, the delta metrics compare against the zero
+        decision, solved by one extra AC load-flow on the first such call and
+        kept until :meth:`invalidate`.
 
         Args:
             decision: Decision to evaluate.
             get_info: If True, populate ``infos["compute_score"]`` with per-term
                       breakdown, monitoring metrics, and delta keys comparing the
-                      post-decision state against the pre-decision baseline.
+                      post-decision state against the zero decision.
 
         Returns:
             ``(score, infos)`` where ``infos["compute_score"]`` is a dict
@@ -170,17 +174,18 @@ class TensioProcess:
               ``total_losses_mw``)
             * ``delta_<key>`` for each monitoring metric
 
-            A decision whose injection or load flow raises scores NaN with ``converged: False`` and the
-            ``error`` instead of raising, so a metrics step of the training gradient survives to its retreat.
+            A load flow that does not converge scores NaN. A decision whose injection or load flow
+            pypowsybl rejects also scores NaN, with ``converged: False`` and the ``error`` instead of
+            raising, so a metrics step of the training gradient survives to its retreat; any other
+            exception is a bug and propagates.
         """
         infos = {}
-        if get_info:
-            _, baseline_info = self.objective_function(network=self.network, get_info=True, report_node=report_node)
         # Inject + one load flow (or reuse an existing solve at this decision), then evaluate the objective
         # on that already-solved network — precomputed_converged skips the objective's own load flow.
         try:
+            baseline_info = self._zero_decision_info(decision, report_node) if get_info else None
             converged = self.ensure_solved(decision, report_node=report_node)
-        except Exception as exc:  # noqa: BLE001 - any failure at this decision scores NaN, never crashes the step
+        except PyPowsyblError as exc:
             return float("nan"), {"compute_score": {"converged": False, "error": f"{type(exc).__name__}: {exc}"}}
         score, compute_info = self.objective_function(
             network=self.network, get_info=get_info, precomputed_converged=converged, report_node=report_node
@@ -207,15 +212,16 @@ class TensioProcess:
     def get_gradient(self, decision: Graph) -> tuple[Graph, dict]:
         """The gradient of the objective with respect to *decision*, shaped like *decision*.
 
-        :func:`~tensio.process.gradient.adjoint.decision_gradient` raises when the load flow at *decision*
-        diverges; that becomes the retreat toward the zero decision, ``retreat_scale·decision``, and
-        ``info["compute_gradient"]["retreat"]`` — the one divergence path the descent and the trainer
-        share.
+        :func:`~tensio.process.gradient.adjoint.decision_gradient` raises
+        :class:`~tensio.process.gradient.adjoint.LoadFlowDiverged` when the load flow at *decision*
+        diverges; that, or a failure pypowsybl reports, becomes the retreat toward the zero decision,
+        ``retreat_scale·decision``, and ``info["compute_gradient"]["retreat"]``: the one divergence path
+        the descent and the trainer share. Any other exception is a bug and propagates.
         """
         t0 = time.perf_counter()
         try:
             gradient = decision_gradient(self, decision)
-        except Exception as exc:  # noqa: BLE001 - any failure at this decision becomes the retreat
+        except (LoadFlowDiverged, PyPowsyblError) as exc:
             gradient = retreat_gradient(
                 decision, scale=self.retreat_scale)
             return gradient, {"compute_gradient": {"retreat": True, "error": f"{type(exc).__name__}: {exc}"}}
@@ -240,9 +246,22 @@ class TensioProcess:
         )
 
     def invalidate(self) -> None:
-        """Forget the solved operating point, so the next score or gradient solves again. Call it after
-        changing the network or the process configuration outside of a decision."""
+        """Forget the solved operating point and the zero-decision reference, so the next score or gradient
+        solves again. Call it after changing the network or the process configuration outside of a decision."""
         self._solved_key = None
+        self._zero_info = None
+
+    def _zero_decision_info(self, decision: Graph, report_node=None) -> dict:
+        """The objective info at the zero decision shaped like *decision*: the reference of the delta
+        metrics, solved on the first request and kept until :meth:`invalidate`."""
+        if self._zero_info is None:
+            zero = copy.deepcopy(decision)
+            for hes in zero.hyper_edge_sets.values():
+                hes.feature_array = np.zeros_like(np.asarray(hes.feature_array))
+            converged = self.ensure_solved(zero, report_node=report_node)
+            _, self._zero_info = self.objective_function(
+                network=self.network, get_info=True, precomputed_converged=converged, report_node=report_node)
+        return self._zero_info
 
     def ensure_solved(self, decision: Graph, report_node=None) -> bool:
         """Inject *decision* and run one AC load flow, UNLESS the network is already injected and solved
