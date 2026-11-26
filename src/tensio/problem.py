@@ -186,8 +186,7 @@ class TensioProblem(TensioGraphs, Problem):
             always holds ``timings``, or ``retreat: True`` and ``error`` when the gradient could not be
             computed and the retreat gradient was returned instead.
         """
-        # The retreat on a diverged load flow lives in the shared TensioProcess.get_gradient — the same code
-        # the single-descent runner uses.
+        # The retreat on a diverged load flow lives in TensioProcess.get_gradient.
         return self.process.get_gradient(decision=decision)
 
     def apply_run_config(self, run_cfg: dict) -> None:
