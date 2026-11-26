@@ -33,11 +33,19 @@ dependencies = [
 [project.optional-dependencies]
 gpu = ["energnn[gpu]"]
 
+[project.urls]
+Repository = "https://github.com/energnn/tensio"
+Issues = "https://github.com/energnn/tensio/issues"
+Documentation = "https://github.com/energnn/tensio#readme"
+
 [tool.hatch.version]
 path = "src/tensio/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tensio"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "LICENSE", "README.md", "pyproject.toml"]
 
 [tool.uv.sources]
 # Pinned by commit (from the element-classes and main branches) until both packages are released on PyPI.
