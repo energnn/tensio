@@ -16,15 +16,18 @@ buses a controllable lever can actually pull back below the limit:
 For each, the new high limit is placed between the lever-lowered voltage and the current voltage,
 so the bus is in violation at the base point yet clearable by gradient descent.
 """
+import os
+
 import pandas as pd
 import pypowsybl.network as pn
 
 from tensio.preparation import SHUNTS_ID_COLUMN
 from tensio.process.simulation import run_simulation
 
-SRC = "tests/data/networks/ieee118.xiidm"
-OUT = "tests/data/networks/ieee118_violated.xiidm"
-SHUNTS_CSV = "tests/data/config/controllable_shunts.csv"
+_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+SRC = os.path.join(_DATA, "networks", "ieee118.xiidm")
+OUT = os.path.join(_DATA, "networks", "ieee118_violated.xiidm")
+SHUNTS_CSV = os.path.join(_DATA, "config", "controllable_shunts.csv")
 SVC_OVER_KV = 1.5      # over-voltage applied at the SVC pilot buses
 SHUNT_MIN_DROP_KV = 1.0  # only stress shunt buses a toggle can lower by at least this much
 SHUNT_MARGIN_KV = 0.4    # gap kept between the lowered voltage and the new limit
