@@ -15,20 +15,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  tests:
-    name: Unit tests and coverage
+  quick:
+    # The pull request check. Left out: tests/test_batch.py, whose Ray actors (1 GiB of "memory" each) wait
+    # forever on an 8 GB runner, and the two slowest files.
+    name: Lint and quick tests
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    timeout-minutes: 15
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          fetch-depth: 0  # full history, for Sonar's blame and new-code detection
+          persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           python-version: "3.11"
           enable-cache: true
@@ -36,27 +37,81 @@ jobs:
       - name: Install package
         run: uv sync --locked
 
+      - name: Lint with ruff
+        run: .venv/bin/ruff check
+
       # The venv python, not `uv run`: under `uv run`, Ray's uv hook rebuilds the environment in every worker.
+      # timeout_method=thread: the default signal method does not interrupt a blocked ray.get.
       - name: Test with pytest
-        run: .venv/bin/python -m pytest -v --timeout-method=thread --cov --cov-report=xml --cov-report=term
+        run: >-
+          .venv/bin/python -m pytest -v --durations=20 -o timeout_method=thread
+          --ignore=tests/test_batch.py --ignore=tests/test_batch_ieee300.py --ignore=tests/test_train_smoke.py
 
       - name: Upload Ray logs
         if: failure() || cancelled()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ray-logs
+          name: ray-logs-quick
+          path: /tmp/ray/session_latest/logs
+          if-no-files-found: ignore
+
+  tests:
+    name: Unit tests and coverage (Python ${{ matrix.python-version }})
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0  # full history, for Sonar's blame and new-code detection
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+
+      - name: Install package
+        run: uv sync --locked
+
+      - name: Test with pytest
+        run: >-
+          .venv/bin/python -m pytest -v --durations=20 -o timeout_method=thread
+          --cov --cov-report=xml --cov-report=term
+
+      - name: Upload Ray logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ray-logs-${{ matrix.python-version }}
           path: /tmp/ray/session_latest/logs
           if-no-files-found: ignore
 
       - name: Upload coverage report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: coverage
+          name: coverage-${{ matrix.python-version }}
           path: coverage.xml
           if-no-files-found: ignore
 
-      # Runs once the SONAR_TOKEN secret is set (and sonar-project.properties matches the SonarCloud project).
+      # Sonar runs once, on 3.11, when the SONAR_TOKEN secret is set (and sonar-project.properties matches the
+      # SonarCloud project). The token only reaches these two steps.
+      - name: Check for a Sonar token
+        id: sonar
+        if: matrix.python-version == '3.11'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: if [ -n "$SONAR_TOKEN" ]; then echo "enabled=true" >> "$GITHUB_OUTPUT"; fi
+
       - name: Sonar analysis
-        if: env.SONAR_TOKEN != ''
+        if: steps.sonar.outputs.enabled == 'true'
         uses: SonarSource/sonarqube-scan-action@299e4b793aaa83bf2aba7c9c14bedbb485688ec4 # v7.1.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
