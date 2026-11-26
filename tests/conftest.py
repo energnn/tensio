@@ -46,11 +46,11 @@ def ieee118_variant_data(tmp_path_factory) -> list[tuple[str, str, str, str, Dic
     """Three (network_path, lines_path, shunts_path, secondary_voltage_control_path, cfg) tuples with different sizes.
 
     - **Variant 0**: base IEEE-118 network, all 13 controllable shunts, 4 controllable lines
-      (the base network's MHU set has 5 lines but one is already offline, so ``ControllableLines``
+      (the base ``controllable_lines.csv`` has 5 lines but one is already offline, so ``ControllableLines``
       drops it — a line lever can be switched off but never back on).
     - **Variant 1**: generators target_p scaled by 0.85, 11 controllable shunts (2 removed).
     - **Variant 2**: generators target_p scaled by 1.15, 10 controllable shunts (3 removed),
-      3 controllable lines (1 MHU row removed).
+      3 controllable lines (1 ``controllable_lines.csv`` row removed).
 
     Variants 1 and 2 have strictly smaller controllable hyper-edge sets than Variant 0, so
     collating them into a batch exercises the shape-normalisation and padding code paths.

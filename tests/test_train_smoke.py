@@ -79,7 +79,8 @@ def _violated_ieee300_network(path: str, band: float = 0.05) -> tuple[str, int]:
     IEEE-300 ships with no voltage limits (=> zero violations => a pure-losses objective, nothing to fix),
     so we manufacture violations the levers can act on: set +-*band* voltage limits AND deactivate the
     capacitive controllable shunts (``section_count=0``). That drives monitored buses undervoltage — a
-    violation the model fixes by ACTIVATING those shunts. See memory ``prep-shunt-section-count``.
+    violation the model fixes by ACTIVATING those shunts. Preparation keeps them deactivated
+    (``_initialize_shunts`` in ``tensio.preparation.core``).
     """
     n = _make_base_ieee300()
     vl = n.get_voltage_levels()
@@ -197,7 +198,7 @@ def test_eval_on_heterogeneous_batch(tmp_path):
 
     This used to NaN: energnn's Graph.get_graph_statistics masked fictitious rows to NaN *in place*, poisoning the
     context graph fed to the GNN (message passing spreads NaN to every node), so the decision NaN'd and
-    pypowsybl rejected the secondary voltage control pilot-point target — the server failure. Fixed by making get_statistics
+    pypowsybl rejected the secondary voltage control pilot-point target. Fixed by making get_statistics
     side-effect-free (it restores the original feature arrays before returning). If this test regresses to
     NaN, that fix is missing from the installed energnn.
     """

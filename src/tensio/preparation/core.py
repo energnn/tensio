@@ -22,10 +22,7 @@ ZONES_ID_COLUMN = ZONE_COLUMN
 
 
 class NetworkPreparationError(Exception):
-    """Raised when network preparation fails (e.g. load flow divergence).
-
-    Reintroduced here after preparation/_loadflow.py was removed in the prepare_network rework.
-    """
+    """Raised when network preparation fails (e.g. load flow divergence)."""
 
 
 def _with_index(df: pd.DataFrame, column: str) -> pd.DataFrame:
@@ -55,8 +52,8 @@ def _initialize_shunts(*, network: pn.Network, shunt_ids: pd.Index) -> None:
         multi-section count);
       * a **disconnected** shunt contributes nothing, so once connected it gets ``section_count = 0`` — else
         connecting it would silently activate its sections.
-    The old code set ``section_count = int(connected)``, which reactivated deactivated (connected) shunts and
-    flattened multi-section ones to 1 — rewriting the situation's shunt state (and its violations / target).
+    Setting ``section_count = int(connected)`` instead would reactivate deactivated (connected) shunts and
+    flatten multi-section ones to 1, rewriting the situation's shunt state (and its violations / target).
     """
     elements = network.get_shunt_compensators(
         id=shunt_ids,

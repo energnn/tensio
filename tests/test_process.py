@@ -145,11 +145,11 @@ class TestBuildFromFiles:
 
 class TestExtractContext:
     def test_returns_jax_graph(self, process):
-        Graph = pytest.importorskip("energnn.graph", reason="energnn non disponible").Graph
+        Graph = pytest.importorskip("energnn.graph", reason="energnn not available").Graph
         assert isinstance(process.extract_context(), Graph)
 
     def test_has_controllable_hyper_edge_sets(self, process):
-        pytest.importorskip("energnn.graph", reason="energnn non disponible")
+        pytest.importorskip("energnn.graph", reason="energnn not available")
         ctx = process.extract_context()
         for key in (
             "controllable_shunts",
