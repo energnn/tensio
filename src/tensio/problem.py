@@ -201,3 +201,5 @@ class TensioProblem(TensioGraphs, Problem):
 
         for key in COMPONENTS:  # the config keys are the process attribute names
             _set_existing(getattr(self.process, key), run_cfg.get(key))
+        # A lever factor changes what the same decision injects: the cached operating point is stale.
+        self.process._solved_key = None

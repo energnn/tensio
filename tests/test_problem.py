@@ -11,6 +11,7 @@ import pytest
 from energnn.graph import Graph, GraphStructure
 from omegaconf import DictConfig
 
+import tensio.process.process as process_module
 from tensio.graphs import TensioInputStructure, TensioOutputStructure, build_zero_decision
 from tensio.problem import TensioProblem
 
@@ -254,6 +255,35 @@ class TestGetGradient:
     def test_step_parameter_is_accepted(self, problem, zero_decision):
         gradient, _ = problem.get_gradient(decision=zero_decision, step=0)
         assert isinstance(gradient, Graph)
+
+
+# ---------------------------------------------------------------------------
+# apply_run_config
+# ---------------------------------------------------------------------------
+
+
+class TestApplyRunConfig:
+    def test_invalidates_the_cached_load_flow(self, problem, zero_decision, monkeypatch):
+        # A lever factor changes what the same decision injects, so the next score must solve again.
+        calls = {"n": 0}
+        real_run_simulation = process_module.run_simulation
+
+        def _counting(*args, **kwargs):
+            calls["n"] += 1
+            return real_run_simulation(*args, **kwargs)
+
+        monkeypatch.setattr(process_module, "run_simulation", _counting)
+        family = "controllable_secondary_voltage_control_zones"
+        initial = getattr(problem.process, family).init_svc_zones_factor
+        try:
+            problem.get_score(decision=zero_decision, step_with_metrics=False)
+            problem.apply_run_config({family: {"init_svc_zones_factor": initial * 1.02}})
+            n = calls["n"]
+            problem.get_score(decision=zero_decision, step_with_metrics=False)
+            assert calls["n"] - n == 1, "get_score reused a load flow solved before apply_run_config"
+        finally:
+            problem.apply_run_config({family: {"init_svc_zones_factor": initial}})
+            problem.process._solved_key = None
 
 
 # save / load are exercised end-to-end in tests/test_problem_save_load.py.
