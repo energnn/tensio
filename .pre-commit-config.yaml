@@ -1,0 +1,12 @@
+# Copyright (c) 2026, RTE (http://www.rte-france.com)
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+# SPDX-License-Identifier: MPL-2.0
+#
+repos:
+    # Scans the staged changes with the rules of .gitleaks.toml.
+    - repo: https://github.com/gitleaks/gitleaks
+      rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # frozen: v8.30.1
+      hooks:
+          - id: gitleaks
