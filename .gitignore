@@ -9,3 +9,9 @@
 *.whl
 /dist/
 coverage.xml
+/data/
+outputs/
+multirun/
+mlruns/
+.env
+*.log

@@ -67,8 +67,7 @@ def ray_session():
     if not ray.is_initialized():
         ray.init(ignore_reinit_error=True, num_cpus=4,
                  runtime_env={"working_dir": _PROJECT_ROOT,
-                              "excludes": ["/data/", "/scripts/*/outputs/", "*.whl",
-                                           "/.pytest_cache/", "/.ruff_cache/", "/src/*.egg-info/"]})
+                              "excludes": ["/.pytest_cache/", "/.ruff_cache/", "/src/*.egg-info/"]})
     yield
 
 
