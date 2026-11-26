@@ -144,5 +144,5 @@ def test_gradient_matches_finite_difference(problem):
             fd_b.append((scores[0] - scores[1]) / (2 * eps))
     finally:
         TENSIO_DEFAULT_PARAMETERS.provider_parameters = saved
-        process._solved_key = None
+        process.invalidate()
     np.testing.assert_allclose(theta[on], fd_b, rtol=0.1, atol=1e-3, err_msg="shunts")

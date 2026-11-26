@@ -66,7 +66,7 @@ class TensioProcess:
         self.jit_pad_shapes: dict | None = None
         # Which decision the network is currently injected AND solved (converged) at, so get_gradient can
         # reuse the load flow a preceding get_score already ran at the same decision instead of solving it
-        # again (see _ensure_solved). None means "unknown / dirty" — any injection resets it.
+        # again (see ensure_solved). None means "unknown / dirty": any injection resets it.
         self._solved_key: "tuple | None" = None
         self._solved_converged: bool = False
         self._solved_n_lf_iterations: float = float("nan")
@@ -179,7 +179,7 @@ class TensioProcess:
         # Inject + one load flow (or reuse an existing solve at this decision), then evaluate the objective
         # on that already-solved network — precomputed_converged skips the objective's own load flow.
         try:
-            converged = self._ensure_solved(decision, report_node=report_node)
+            converged = self.ensure_solved(decision, report_node=report_node)
         except Exception as exc:  # noqa: BLE001 - any failure at this decision scores NaN, never crashes the step
             return float("nan"), {"compute_score": {"converged": False, "error": f"{type(exc).__name__}: {exc}"}}
         score, compute_info = self.objective_function(
@@ -239,7 +239,12 @@ class TensioProcess:
             for name in sorted(decision.hyper_edge_sets)
         )
 
-    def _ensure_solved(self, decision: Graph, report_node=None) -> bool:
+    def invalidate(self) -> None:
+        """Forget the solved operating point, so the next score or gradient solves again. Call it after
+        changing the network or the process configuration outside of a decision."""
+        self._solved_key = None
+
+    def ensure_solved(self, decision: Graph, report_node=None) -> bool:
         """Inject *decision* and run one AC load flow, UNLESS the network is already injected and solved
         (converged) at this exact decision — in which case reuse that operating point. This is what makes
         the descent's get_score and get_gradient at the same decision share a single load flow instead of

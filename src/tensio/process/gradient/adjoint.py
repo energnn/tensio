@@ -145,7 +145,7 @@ def decision_gradient(process, decision):
     warm ``networkCacheEnabled`` cache — contracts it for all three families. Raises when the load flow
     diverges: there is no operating point to linearise about.
     """
-    if not process._ensure_solved(decision):
+    if not process.ensure_solved(decision):
         raise RuntimeError("AC load flow diverged at the injected decision; cannot take the adjoint "
                            "gradient at this operating point")
     grad = copy.deepcopy(decision)
