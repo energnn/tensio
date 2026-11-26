@@ -22,7 +22,7 @@ EnerGNN documentation):
 
 | EnerGNN method | What tensio returns |
 |---|---|
-| `get_context()` | The context *x*: the network converted to a graph (buses, lines, transformers, generators, loads, shunts, HVDC elements, secondary voltage control zones) plus the controllable levers. It is built once, when the problem is created, and returned unchanged. |
+| `get_context()` | The context *x*: the network converted to a graph (buses, lines, transformers, dangling lines, generators, batteries, loads, shunts, static var compensators, HVDC elements, secondary voltage control zones and units) plus the controllable levers. It is built once, when the problem is created, and returned unchanged. |
 | `get_score(decision=y)` | The score *f(y; x)*: the decision *y* is applied to the network, one AC load flow is run, and the result is evaluated. Lower is better. |
 | `get_gradient(decision=y)` | The gradient of the score with respect to *y*, a graph shaped like *y*. |
 

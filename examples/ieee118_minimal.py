@@ -50,7 +50,8 @@ def main() -> None:
     decision, _ = problem.get_zero_decision()
     print("levers:", {key: decision.hyper_edge_sets[key].n_obj for key in FAMILIES})
 
-    # f(y; x), the score: one AC load flow, lower is better.
+    # f(y; x), the score, lower is better: two AC load flows on a metrics step (one before the decision,
+    # for the delta_* metrics).
     score, info = problem.get_score(decision=decision, step_with_metrics=True)
     terms = info["compute_score"]
     print(f"score: {score:.6g} (load flow converged: {terms['converged']})")
