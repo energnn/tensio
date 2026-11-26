@@ -20,7 +20,6 @@ Slow (builds IEEE-300, runs a few GNN forward/backward passes with load flows) â
 """
 import os
 
-import hydra
 import jax
 import numpy as np
 import pandas as pd
@@ -30,6 +29,7 @@ import ray
 from energnn.graph import max_shape
 from flax import nnx
 from hydra import compose, initialize_config_dir
+from hydra.utils import instantiate
 from omegaconf import OmegaConf
 
 from tensio.preparation import SHUNTS_ID_COLUMN
@@ -38,8 +38,6 @@ from tensio.training.actor import TensioProblemRay
 from tensio.training.batch import TensioProblemBatch
 from tensio.training.collation import normalize_shape
 from tensio.training.sources import SavedSource
-
-instantiate = hydra._internal.instantiate._instantiate2.instantiate
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _DATA = os.path.join(_TESTS_DIR, "data")

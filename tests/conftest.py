@@ -10,7 +10,7 @@ import os
 
 # Propagate src/ to subprocesses (e.g. Ray workers) so they can import tensio.
 _SRC = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src"))
-os.environ["PYTHONPATH"] = ":".join(filter(None, [_SRC, os.environ.get("PYTHONPATH", "")]))
+os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [_SRC, os.environ.get("PYTHONPATH", "")]))
 
 
 import pandas as pd
