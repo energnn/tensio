@@ -80,7 +80,8 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
         :func:`tensio.process.gradient.jit_padding.target_len`), so they compile once for the whole run: the dataset's
         max context bus count and line + 2WT count (upper bounds of the monitored ones the loss reads), and
         the lever maxima of its decision shape."""
-        count = lambda shape, key: int(np.asarray(shape["hyper_edge_sets"].get(key, 0)).reshape(-1)[0])
+        def count(shape, key):
+            return int(np.asarray(shape["hyper_edge_sets"].get(key, 0)).reshape(-1)[0])
         context, decision = self.context_max_shape, self.decision_max_shape
         return {"n_bus": count(context, "buses"),
                 "n_branch": count(context, "lines") + count(context, "two_windings_transformers"),
