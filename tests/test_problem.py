@@ -73,11 +73,33 @@ class TestCreate:
     def test_zero_decision_is_not_none(self, problem):
         assert problem.zero_decision is not None
 
-    def test_context_is_jax_graph(self, problem):
+    def test_context_is_graph(self, problem):
         assert isinstance(problem.context, Graph)
 
-    def test_zero_decision_is_jax_graph(self, problem):
+    def test_zero_decision_is_graph(self, problem):
         assert isinstance(problem.zero_decision, Graph)
+
+
+# ---------------------------------------------------------------------------
+# set_metadata / get_metadata
+# ---------------------------------------------------------------------------
+
+
+class TestMetadata:
+    def test_get_metadata_before_set_metadata_raises(self, problem):
+        fresh = TensioProblem(process=problem.process, context=problem.context, zero_decision=problem.zero_decision)
+        with pytest.raises(ValueError):
+            fresh.get_metadata()
+
+    def test_get_metadata_returns_what_set_metadata_attached(self, problem):
+        fresh = TensioProblem(process=problem.process, context=problem.context, zero_decision=problem.zero_decision)
+        fresh.set_metadata(name="instance", config_id="build", filter_tags={"split": "train"})
+        metadata = fresh.get_metadata()
+        assert metadata["name"] == "instance"
+        assert metadata["config_id"] == "build"
+        assert metadata["filter_tags"] == {"split": "train"}
+        assert metadata["code_version"] == TensioProblem.get_code_version()
+        assert metadata["decision_shape"] == problem.zero_decision.true_shape.to_jsonable_dict()
 
 
 # ---------------------------------------------------------------------------
@@ -86,7 +108,7 @@ class TestCreate:
 
 
 class TestBuildZeroDecision:
-    def test_returns_jax_graph(self, problem):
+    def test_returns_graph(self, problem):
         zd = build_zero_decision(problem.context)
         assert isinstance(zd, Graph)
 
@@ -133,7 +155,7 @@ class TestStructureProperties:
 
 
 class TestGetContext:
-    def test_returns_jax_graph(self, problem):
+    def test_returns_graph(self, problem):
         ctx, _ = problem.get_context()
         assert isinstance(ctx, Graph)
 
@@ -160,7 +182,7 @@ class TestGetContext:
 
 
 class TestGetZeroDecision:
-    def test_returns_jax_graph(self, problem):
+    def test_returns_graph(self, problem):
         zd, _ = problem.get_zero_decision()
         assert isinstance(zd, Graph)
 
@@ -238,18 +260,23 @@ class TestGetScore:
 
 
 # ---------------------------------------------------------------------------
-# NotImplementedError surfaces
+# get_gradient
 # ---------------------------------------------------------------------------
 
 
 class TestGetGradient:
-    def test_returns_jax_graph(self, problem, zero_decision):
+    def test_returns_graph(self, problem, zero_decision):
         gradient, _ = problem.get_gradient(decision=zero_decision)
         assert isinstance(gradient, Graph)
 
     def test_gradient_has_decision_hyper_edge_sets(self, problem, zero_decision):
         gradient, _ = problem.get_gradient(decision=zero_decision)
         assert _DECISION_HYPER_EDGE_SETS.issubset(gradient.hyper_edge_sets.keys())
+
+    def test_gradient_has_the_shape_of_the_decision(self, problem, zero_decision):
+        gradient, _ = problem.get_gradient(decision=zero_decision)
+        for key, decision_set in zero_decision.hyper_edge_sets.items():
+            assert gradient.hyper_edge_sets[key].feature_array.shape == decision_set.feature_array.shape, key
 
     def test_step_parameter_is_accepted(self, problem, zero_decision):
         gradient, _ = problem.get_gradient(decision=zero_decision, step=0)
