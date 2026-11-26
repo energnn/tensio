@@ -1,0 +1,60 @@
+# Copyright (c) 2026, RTE (http://www.rte-france.com)
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+# SPDX-License-Identifier: MPL-2.0
+
+name: License Check and SBOM
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: licenses-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  licenses:
+    name: Dependency licenses and SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.11"
+
+      # Runtime dependencies only: the dev group is not distributed.
+      - name: Install runtime dependencies
+        run: uv sync --locked --no-dev --no-install-project
+
+      - name: Export the SBOM (CycloneDX)
+        run: uv export --frozen --no-dev --preview-features sbom-export --format cyclonedx1.5 --quiet -o sbom.cdx.json
+
+      # --with-system: otherwise pip-licenses skips pip, setuptools, wheel, prettytable and wcwidth.
+      - name: List dependency licenses
+        run: |
+          uvx pip-licenses==5.5.5 --python .venv/bin/python --with-system --with-urls --format=json --output-file licenses.json
+          uvx pip-licenses==5.5.5 --python .venv/bin/python --with-system --with-urls --format=markdown >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check dependency licenses
+        run: .venv/bin/python tools/license_inventory.py licenses.json
+
+      - name: Upload the SBOM and the license list
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-and-licenses
+          path: |
+            sbom.cdx.json
+            licenses.json
