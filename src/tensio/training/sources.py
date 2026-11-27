@@ -33,9 +33,11 @@ class FileSource:
 
     @property
     def label(self) -> str:
+        """Name used in logs and failure reports: *name*, else the network path."""
         return self.name or self.network_path
 
     def load(self, actor: "TensioProblemRay") -> TensioProblem:
+        """Build the problem from the raw grid files (``TensioProblem.create``); *actor* is unused."""
         return TensioProblem.create(network_path=self.network_path, lines_path=self.lines_path, shunts_path=self.shunts_path,
                                  secondary_voltage_control_path=self.secondary_voltage_control_path, cfg=self.cfg)
 
@@ -49,9 +51,11 @@ class SavedSource:
 
     @property
     def label(self) -> str:
+        """Name used in logs and failure reports: *name*, else the path."""
         return self.name or self.path
 
     def load(self, actor: "TensioProblemRay") -> TensioProblem:
+        """Load the saved problem (``TensioProblem.load``, trusted sources only); *actor* is unused."""
         return TensioProblem.load(path=self.path)
 
 
@@ -66,9 +70,12 @@ class FeatureStoreSource:
 
     @property
     def label(self) -> str:
+        """Name used in logs and failure reports: the instance name in *meta*."""
         return str(self.meta.get("name"))
 
     def load(self, actor: "TensioProblemRay") -> TensioProblem:
+        """Download the instance with *actor*'s feature-store client into a temporary directory, load it
+        (``TensioProblem.load``, trusted sources only), then delete the download."""
         local_dir = tempfile.mkdtemp(prefix="tensio_instance_")
         try:
             # Load the path download_instance RETURNS: the file name comes from the server and need not equal
@@ -92,6 +99,7 @@ class InitResult:
 
 
 def summarize_failures(results: list[InitResult], *, max_examples: int = 5) -> str:
+    """One-line summary of the failed *results*: count per error type and up to *max_examples* examples."""
     failures = [result for result in results if not result.success]
     by_type: dict[str, int] = {}
     examples = []

@@ -30,10 +30,12 @@ class _BinaryLevers:
     alpha_reg: float
 
     def baseline_logit(self) -> np.ndarray:
+        """Per-lever logit ``z0`` at δ=0."""
         raise NotImplementedError
 
     @property
     def delta_factor(self) -> float:
+        """Logit change per unit of δ."""
         raise NotImplementedError
 
     def switch_scale(self, network: pn.Network) -> np.ndarray:
@@ -49,9 +51,13 @@ class _BinaryLevers:
         return self.baseline_logit() > 0.0
 
     def metric_values(self, decision: HyperEdgeSet) -> dict:
+        """Logits under *decision* and on/off state at δ=0, for the lever metrics
+        (:func:`tensio.training.lever_metrics.member_lever_metrics`)."""
         return {"feature": "logit", "binary": True, "value": self.activation_logit(decision),
                 "baseline_active": self.baseline_activation()}
 
     def relaxation(self, network: pn.Network) -> dict:
+        """Parameters of the sigmoid relaxation and prior that
+        :func:`tensio.process.gradient.relaxation.decision_space_gradient` applies to this family."""
         return dict(binary=True, z0=self.baseline_logit(), factor=self.delta_factor,
                     scale=self.switch_scale(network), alpha=self.alpha_reg, beta=self.beta)

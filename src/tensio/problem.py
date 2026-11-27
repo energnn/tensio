@@ -22,9 +22,15 @@ class TensioProblem(TensioGraphs, Problem):
     graph, the zero-decision graph, and the score / gradient oracles expected
     by energnn trainers.
 
+    Metrics differ from the EnerGNN convention (info dict empty when ``step_with_metrics=False``):
+    :meth:`get_score` always returns the load-flow status (``converged``, ``n_lf_iterations``) and
+    :meth:`get_gradient` its ``timings`` or the ``retreat`` flag, whatever *step_with_metrics*;
+    *context_metrics* plays the part of the ``return_metrics`` flag for the context only.
+
     :param process: Underlying simulation engine.
     :param context: Pre-computed context graph (output of :meth:`TensioProcess.extract_context`).
     :param zero_decision: Pre-computed zero decision graph (output of :func:`build_zero_decision`).
+    :param context_metrics: If set, :meth:`get_context` returns the context statistics on a metrics step.
     """
 
     def __init__(
@@ -118,13 +124,19 @@ class TensioProblem(TensioGraphs, Problem):
         return cls(process=process, context=context, zero_decision=zero_decision, context_metrics=context_metrics)
 
     @classmethod
-    def load(cls, *, path: str) -> "TensioProblem":
+    def load(cls, *, path: str, context_metrics: bool = False) -> "TensioProblem":
         """Load an instance written by :meth:`save` (a directory, or a zip of it: :func:`~tensio.problem_io.read_instance`).
 
+        .. warning:: The instance state is read with :mod:`pickle`, which can run arbitrary code: only load
+           instances from a trusted source.
+
+        :param path: Directory or zip written by :meth:`save`.
+        :param context_metrics: If set, compute metrics on the context (not saved with the instance).
         :raises ValueError: If the on-disk code version does not match :data:`~tensio.problem_io.CODE_VERSION`.
         """
         process, context, metadata = read_instance(path)
-        problem = cls(process=process, context=context, zero_decision=build_zero_decision(context))
+        problem = cls(process=process, context=context, zero_decision=build_zero_decision(context),
+                      context_metrics=context_metrics)
         problem.metadata = metadata
         return problem
 
@@ -139,11 +151,11 @@ class TensioProblem(TensioGraphs, Problem):
         """Evaluate the cost of *decision* by running an AC power flow.
 
         :param decision: Decision graph to inject and evaluate.
-        :param step_with_metrics: Whether this step collects metrics. Return metrics only when True (and, by
-            convention, only if the problem was built to produce them).
+        :param step_with_metrics: Whether this step collects metrics. *info* is never empty: see below.
         :param step: Training step (unused, kept for API compliance).
-        :returns: ``(score, info)`` where ``info["compute_score"]`` contains
-            (when ``step_with_metrics=True``):
+        :returns: ``(score, info)``. ``info["compute_score"]`` always holds ``converged`` and
+            ``n_lf_iterations``, or ``converged: False`` and ``error`` (score NaN) when the injection or
+            the load flow raised. It also contains (when ``step_with_metrics=True``):
 
             * ``score``, ``line_overflow_score``, ``twt_overflow_score``,
               ``bus_voltage_score``, ``line_joule_score``, ``twt_joule_score``
@@ -167,14 +179,14 @@ class TensioProblem(TensioGraphs, Problem):
         """The gradient of the cost with respect to *decision* (:meth:`~tensio.process.TensioProcess.get_gradient`).
 
         :param decision: Decision graph at which to evaluate the gradient.
-        :param step_with_metrics: Whether this step collects metrics. Return metrics only when True (and, by
-            convention, only if the problem was built to produce them).
+        :param step_with_metrics: Unused: *info* is the same on every step.
         :param step: Training step (unused, kept for API compliance).
         :returns: ``(gradient, info)`` where *gradient* has the same structure as
-            *decision* with ``feature_array`` fields replaced by gradient values.
+            *decision* with ``feature_array`` fields replaced by gradient values. ``info["compute_gradient"]``
+            always holds ``timings``, or ``retreat: True`` and ``error`` when the gradient could not be
+            computed and the retreat gradient was returned instead.
         """
-        # The retreat on a diverged load flow lives in the shared TensioProcess.get_gradient — the same code
-        # the single-descent runner uses.
+        # The retreat on a diverged load flow lives in TensioProcess.get_gradient.
         return self.process.get_gradient(decision=decision)
 
     def apply_run_config(self, run_cfg: dict) -> None:

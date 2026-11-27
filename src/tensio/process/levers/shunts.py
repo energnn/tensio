@@ -38,10 +38,12 @@ class ControllableShunts(_BinaryLevers):
         return cls(df=network.get_shunt_compensators().loc[shunts_df.index.to_list()], **cfg)
 
     def baseline_logit(self) -> np.ndarray:
+        """``(2·section_count − 1)·init_shunt_factor``, positive for a shunt in service."""
         return (self.df["section_count"].to_numpy() * 2 - 1) * self.init_shunt_factor
 
     @property
     def delta_factor(self) -> float:
+        """``delta_shunt_factor``."""
         return self.delta_shunt_factor
 
     def switch_scale(self, network: pn.Network) -> np.ndarray:
@@ -54,4 +56,5 @@ class ControllableShunts(_BinaryLevers):
         return pd.DataFrame({"section_count": on}, index=pd.Index(self.df.index, name="id"))
 
     def inject_decision(self, decision: HyperEdgeSet, network: pn.Network) -> None:
+        """Set ``section_count`` to 1 for each shunt whose logit under *decision* is > 0, to 0 for the others."""
         network.update_shunt_compensators(df=self._section_counts(decision))

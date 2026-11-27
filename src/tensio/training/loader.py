@@ -28,14 +28,14 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
 
     Downloads problem instances from a remote
     :class:`~energnn_feature_store_client.FeatureStoreClient`, distributes them
-    across a pool of :class:`~tensio.training.batch.TensioProblemRay` actors, and yields one
+    across a pool of :class:`~tensio.training.actor.TensioProblemRay` actors, and yields one
     :class:`~tensio.training.batch.TensioProblemBatch` per iteration.
 
     :param batch_size: Number of problem instances per batch (equals the number of actors).
     :param dataset: Dataset object exposing instance paths and maximum graph shapes.
-    :param envs: Pool of :class:`~tensio.training.batch.TensioProblemRay` Ray actors.
-    :param shuffle: Whether to shuffle instances at each epoch.
-    :param seed: Random seed used for shuffling.
+    :param envs: Pool of :class:`~tensio.training.actor.TensioProblemRay` Ray actors.
+    :param shuffle: Whether to shuffle ``dataset.instances`` (in place) at each epoch.
+    :param seed: Seed of this loader's own random generator, used for shuffling.
     :param context_metrics: Whether batches return full context statistics when ``step_with_metrics=True``.
     """
 
@@ -66,7 +66,7 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
         self._run_cfg = (
             OmegaConf.to_container(problem_cfg, resolve=True) if problem_cfg is not None else None
         )
-        random.seed(seed)
+        self._rng = random.Random(seed)  # not the process-wide generator
         self.context_max_shape = GraphShape.from_jsonable_dict(self.dataset.context_max_shape)
         self.decision_max_shape = GraphShape.from_jsonable_dict(self.dataset.decision_max_shape)
         self.jit_pad_shapes = self._build_jit_pad_shapes()
@@ -92,7 +92,7 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
         :returns: ``self``.
         """
         if self.shuffle:
-            random.shuffle(self.dataset.instances)
+            self._rng.shuffle(self.dataset.instances)
         self.current_step = 0
         return self
 
@@ -143,5 +143,5 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
             return batch
 
     def __len__(self) -> int:
-        """Return the number of batches per epoch."""
+        """Return the number of batches per epoch, an upper bound: a batch whose members all fail to load is skipped."""
         return self.batch_count

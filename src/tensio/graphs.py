@@ -35,10 +35,12 @@ class TensioStructures:
 
     @property
     def context_structure(self) -> GraphStructure:
+        """Structure of every context graph (:data:`TensioInputStructure`)."""
         return TensioInputStructure
 
     @property
     def decision_structure(self) -> GraphStructure:
+        """Structure of every decision and gradient graph (:data:`TensioOutputStructure`)."""
         return TensioOutputStructure
 
 

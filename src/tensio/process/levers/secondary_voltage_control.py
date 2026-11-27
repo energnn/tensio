@@ -60,6 +60,7 @@ class ControllableSecondaryVoltageControlZones:
                            for vl in self.voltage_level_ids(network)], dtype=float)
 
     def baseline_target_v(self) -> np.ndarray:
+        """Zone target voltage (kV) at δ=0: the network's ``target_v`` times ``init_svc_zones_factor``."""
         return self.df["target_v"].to_numpy() * self.init_svc_zones_factor
 
     def target_v(self, decision: HyperEdgeSet) -> np.ndarray:
@@ -72,14 +73,19 @@ class ControllableSecondaryVoltageControlZones:
         return decision_delta(decision) * self.delta_svc_zones_factor
 
     def inject_decision(self, decision: HyperEdgeSet, network: pn.Network) -> None:
+        """Write each zone's target voltage under *decision* into the ``secondaryVoltageControl`` extension."""
         df = pd.DataFrame({"target_v": self.target_v(decision)}, index=pd.Index(self.df.index, name="name"))
         network.update_extensions("secondaryVoltageControl", df, "zones")
 
     def metric_values(self, decision: HyperEdgeSet) -> dict:
+        """Target voltages and their shift from δ=0 under *decision*, with the pilots' nominal voltages, for the
+        lever metrics (:func:`tensio.training.lever_metrics.member_lever_metrics`)."""
         return {"binary": False, "features": {"setpoint_v": self.target_v(decision),
                                               "delta_v": self.activation_logit(decision)},
                 "nominal_v": self.pilot_nominal_v.copy()}
 
     def relaxation(self, network: pn.Network) -> dict:
+        """Parameters of the linear relaxation (no switch, no prior) that
+        :func:`tensio.process.gradient.relaxation.decision_space_gradient` applies to this family."""
         return dict(binary=False, z0=self.baseline_target_v(), factor=self.delta_svc_zones_factor,
                     scale=None, alpha=0.0, beta=self.beta)
