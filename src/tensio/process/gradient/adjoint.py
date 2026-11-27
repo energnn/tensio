@@ -190,7 +190,7 @@ def run_adjoint_fused(obj: ObjectiveFunction, network: pn.Network,
     still sees the real ``ybar`` even though its own matrices were declared with zeros.
     """
     # TODO: remove the main-component filter once OLF returns 0 for an unresolved lever whatever its anchor
-    # (fix on branch fix-adjoint-unresolved-lever); it stays harmless until then.
+    # (upstream fix pending, issue link to be added); it stays harmless until then.
     # Only functions OpenLoadFlow solves enter the adjoint: the sensitivity analysis runs on the MAIN
     # SYNCHRONOUS component, so a monitored bus left with nothing connected (no longer a bus of the network,
     # its id would be rejected) or cut off in an island, and a monitored branch with neither side in it, are

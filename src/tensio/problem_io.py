@@ -28,7 +28,7 @@ logger = logging.getLogger("tensio")
 CODE_VERSION: int = 2
 
 #: Supported IIDM serialisation formats mapped to their file extension. JIIDM is the default: BIIDM is
-#: more compact but has failed to *load* on real networks in this wheel (see the BIIDM-unsafe note), and
+#: more compact but some BIIDM files have failed to *load* back with pypowsybl, and
 #: XIIDM is the verbose human-readable form. All three are gzipped (pypowsybl compresses on the .gz
 #: extension and auto-detects it on read).
 _IIDM_EXT: dict[str, str] = {"JIIDM": "jiidm", "BIIDM": "biidm", "XIIDM": "xiidm"}
@@ -73,7 +73,7 @@ def write_instance(path: str, *, process: TensioProcess, context: Graph, metadat
     """Write an instance into the directory *path* (created if absent).
 
     :param iidm_format: Network format — ``"JIIDM"`` (default), ``"BIIDM"`` or ``"XIIDM"``. JIIDM is
-        recommended: BIIDM is more compact but has failed to *load* on real networks in this wheel.
+        recommended: BIIDM is more compact but some BIIDM files have failed to *load* back with pypowsybl.
     :raises ValueError: If *iidm_format* is not one of the supported formats.
     """
     fmt = iidm_format.upper()
@@ -104,7 +104,7 @@ def read_instance(path: str) -> tuple[TensioProcess, Graph, object]:
     :func:`write_instance`, or a ``.zip`` of its contents.
 
     The feature store's ``download_dataset`` writes each instance as a zip FILE (it downloads with
-    ``unzip=False``), so training reads those directly — mirroring ContingencyProblem.load. Because
+    ``unzip=False``), so training reads those directly. Because
     ``pn.load`` needs a real filesystem path for the network, a zip is extracted to a temp directory first.
     *metadata* is ``None`` when the instance carries none.
 

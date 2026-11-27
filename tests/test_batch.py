@@ -72,15 +72,13 @@ def ray_session():
     if not ray.is_initialized():
         # Pin working_dir to the project root so Ray's uv hook can find
         # pyproject.toml regardless of the cwd pytest was launched from
-        # (PyCharm uses tests/ as cwd). Excludes skip huge data/output dirs.
+        # (PyCharm uses tests/ as cwd). Excludes skip cache dirs; Ray also skips what .gitignore lists.
         ray.init(
             ignore_reinit_error=True,
             num_cpus=BATCH_SIZE + N_VARIANTS + 1,
             runtime_env={
                 "working_dir": _PROJECT_ROOT,
                 "excludes": [
-                    "/data/",
-                    "/scripts/*/outputs/",
                     "/.pytest_cache/",
                     "/.ruff_cache/",
                     "/src/*.egg-info/",

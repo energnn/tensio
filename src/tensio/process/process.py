@@ -57,8 +57,8 @@ class TensioProcess:
         self.controllable_secondary_voltage_control_zones = controllable_secondary_voltage_control_zones
         self.families = (controllable_shunts, controllable_lines, controllable_secondary_voltage_control_zones)
         # Coefficient of the retreat toward the zero decision, ``retreat_scale·decision``, that get_gradient
-        # returns when the load flow at a decision diverges or raises: ONE code path for run_descent, the
-        # batch actors and the trainer.
+        # returns when the load flow at a decision diverges or raises: ONE code path for single-problem
+        # callers, the batch actors and the trainer.
         self.retreat_scale: float = 0.01
         # Dataset-wide padding targets for the gradient's jits (gradient.adjoint.decision_gradient), set by the
         # training loader from the dataset max shapes so the jitted loss/relaxation compile ONCE for the
