@@ -110,7 +110,7 @@ class ObjectiveFunction:
         Returns:
             ``(score, infos)`` where ``infos`` contains (when ``get_info=True``):
             ``converged``, ``score``, per-term scores, and ``"other"`` with
-            raw physical monitoring metrics.
+            raw physical monitoring metrics. The score is NaN when the load flow did not converge.
         """
         # 1. Run an AC simulation (unless caller already did and passed the result).
         if precomputed_converged is None:
@@ -132,6 +132,8 @@ class ObjectiveFunction:
             + self.lambda_v * terms["bus_voltage_score"]
             + self.lambda_j * (terms["line_joule_score"] + terms["twt_joule_score"])
         )
+        if not converged:
+            score = float("nan")  # the terms skip NaN readings, so a diverged state would sum to a good score
 
         if get_info:
             infos = {
@@ -143,8 +145,7 @@ class ObjectiveFunction:
         else:
             # Always surface convergence (a cheap bool) even on the light path, so
             # callers (e.g. the descent loop) can detect and reject a step whose
-            # load-flow diverged — otherwise the nansum-based score silently
-            # collapses a diverged state to 0.0 and looks like a perfect solution.
+            # load-flow diverged, which scores NaN.
             infos = {"converged": converged}
         return score, infos
 

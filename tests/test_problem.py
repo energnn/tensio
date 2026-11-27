@@ -232,6 +232,17 @@ class TestGetScore:
         for key in ("line_overflow_score", "twt_overflow_score", "bus_voltage_score", "line_joule_score", "twt_joule_score"):
             assert info["compute_score"][key] >= 0.0, f"{key} must be non-negative"
 
+    def test_delta_reference_follows_apply_run_config(self, problem, zero_decision):
+        # The zero decision against itself: delta_score stays 0 after a new objective weight.
+        initial = problem.process.objective_function.lambda_j
+        try:
+            problem.get_score(decision=zero_decision, step_with_metrics=True)
+            problem.apply_run_config({"objective_function": {"lambda_j": initial * 10}})
+            _, info = problem.get_score(decision=zero_decision, step_with_metrics=True)
+            assert info["compute_score"]["delta_score"] == pytest.approx(0.0, abs=1e-6)
+        finally:
+            problem.apply_run_config({"objective_function": {"lambda_j": initial}})
+
     def test_step_parameter_is_accepted(self, problem, zero_decision):
         score, _ = problem.get_score(decision=zero_decision, step=0)
         assert isinstance(score, float)

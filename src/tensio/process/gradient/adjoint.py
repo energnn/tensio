@@ -41,6 +41,10 @@ from .relaxation import binary_grad_delta, decision_space_gradient, linear_grad_
 
 logger = logging.getLogger("tensio")  # share the "tensio" logger like the rest of the package
 
+
+class LoadFlowDiverged(RuntimeError):
+    """The AC load flow at a decision did not converge: there is no operating point to linearise about."""
+
 # (matrix name -> branch function type) for the four branch factor matrices, in ObjectiveFunction.monitored_outputs order.
 _BRANCH_MATRICES = (
     ("i1", SensitivityFunctionType.BRANCH_CURRENT_1),
@@ -143,11 +147,11 @@ def decision_gradient(process, decision):
     Injects *decision* and solves ONE load flow (or reuses the one a preceding ``get_score`` ran at the
     same decision); ``ybar = dL/dy`` is computed once from it and a single ``run_adjoint`` — reusing that
     warm ``networkCacheEnabled`` cache — contracts it for all three families. Raises when the load flow
-    diverges: there is no operating point to linearise about.
+    diverges (:class:`LoadFlowDiverged`): there is no operating point to linearise about.
     """
-    if not process._ensure_solved(decision):
-        raise RuntimeError("AC load flow diverged at the injected decision; cannot take the adjoint "
-                           "gradient at this operating point")
+    if not process.ensure_solved(decision):
+        raise LoadFlowDiverged("AC load flow diverged at the injected decision; cannot take the adjoint "
+                               "gradient at this operating point")
     grad = copy.deepcopy(decision)
     families = [f for f in process.families if len(f.df)]  # an empty family has nothing to differentiate
     if not families:
