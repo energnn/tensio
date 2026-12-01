@@ -4,6 +4,9 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
+"""Getting a network ready for its levers: keep the listed shunts and lines the network has, connect the
+controllable shunts without changing what they inject, and import the secondary voltage control zones
+(:mod:`.svc_importer`)."""
 import logging
 
 import pandas as pd
@@ -105,7 +108,3 @@ def prepare_network(
 
     zone_ids = network.get_extensions("secondaryVoltageControl", "zones").index
     return network, zones.loc[zones.index.isin(zone_ids)], shunts, lines
-
-
-__all__ = ["LINES_ID_COLUMN", "SHUNTS_ID_COLUMN", "ZONES_ID_COLUMN", "NetworkPreparationError", "prepare_network",
-           "set_missing_regulated_sides"]

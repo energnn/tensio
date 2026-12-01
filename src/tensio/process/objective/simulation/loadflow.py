@@ -42,8 +42,8 @@ def failing_outer_loops(report_node) -> list[str]:
 
 
 TENSIO_DEFAULT_PARAMETERS = Parameters.from_json(
-    resources.files("tensio")
-    .joinpath("process/loadflow-parameters/default-loadflow-parameters.json")
+    resources.files(__package__)
+    .joinpath("default-loadflow-parameters.json")
     .read_text(encoding="utf-8")
 )
 

@@ -120,7 +120,7 @@ problem:
     delta_svc_zones_factor: 1.1401719069583078
     beta: 1.0
 
-  objective_function:
+  loss:
     min_nominal_v: 200.0  # kV — only voltage levels ABOVE this are monitored / optimised
     countries: [FR]
     exclude_branches_near_fictitious_injection: true

@@ -37,7 +37,7 @@ _CFG = DictConfig(
         "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 0.2},
         "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 0.4},
         "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-        "objective_function": {
+        "loss": {
             "epsilon_i": 0.05,
             "epsilon_v": 0.05,
             "lambda_i": 1.0,
@@ -226,9 +226,14 @@ def test_save_load_round_trip(problem: TensioProblem, tmp_path, iidm_format: str
         assert np.all(np.isfinite(arr)), key
 
     # Run hyperparameters stay overridable after load (apply_run_config).
-    assert loaded.process.objective_function.lambda_j == pytest.approx(0.01)
-    loaded.apply_run_config({"objective_function": {"lambda_j": 0.5}})
-    assert loaded.process.objective_function.lambda_j == pytest.approx(0.5)
+    assert loaded.process.loss.lambda_j == pytest.approx(0.01)
+    loaded.apply_run_config({"loss": {"lambda_j": 0.5}})
+    assert loaded.process.loss.lambda_j == pytest.approx(0.5)
+    # The section's former name is still read.
+    loaded.apply_run_config({"objective_function": {"lambda_j": 0.25}})
+    assert loaded.process.loss.lambda_j == pytest.approx(0.25)
+    with pytest.raises(ValueError, match="former name"):
+        loaded.apply_run_config({"loss": {"lambda_j": 0.5}, "objective_function": {"lambda_j": 0.25}})
 
 
 def test_batch_loads_two_topologies(ieee118_problem, ieee300_problem, tmp_path) -> None:

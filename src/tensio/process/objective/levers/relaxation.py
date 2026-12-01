@@ -12,7 +12,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from .jit_padding import as_scalar, pad1d, target_len
+from ..jit_padding import as_scalar, pad1d, target_len
 
 
 def binary_prior(z, alpha_reg: float):
