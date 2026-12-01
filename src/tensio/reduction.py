@@ -4,22 +4,21 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-"""Reduce a network around the border of its home countries (the operator's own area, e.g. ``["FR"]``).
+"""Reduce a network to an area of interest and its neighbourhood, before a problem is created on it.
 
-The home countries are the objective's monitored ``countries`` (see
-:meth:`tensio.process.process.TensioProcess.build_from_files`), so the reduction and the monitored area cannot
-disagree. Keep every home-country voltage level plus every foreign voltage level within ``n_hops``
-of the border, then call pypowsybl's :meth:`Network.reduce_by_ids` (which cuts the boundary
-lines into boundary/dangling lines so the reduced network stays solvable).
+:func:`reduce_around` keeps a given set of voltage levels (the *home* area) plus every other voltage level
+within ``n_hops`` of it, then calls pypowsybl's :meth:`Network.reduce_by_ids`, which cuts the boundary
+lines into boundary/dangling lines so the reduced network stays solvable. The home area is any list of
+voltage level ids; :func:`voltage_levels_in_countries` gives the one of an operator's own countries, and
+:func:`reduce_to_border` chains the two.
 
-"Foreign" = any voltage level whose substation country is not a home country (including
-voltage levels with no/unknown country). A foreign VL is kept iff its shortest-path distance
-(in hops, over the VL adjacency graph) to the home-country set is ``<= n_hops`` — i.e. within
-``n_hops`` of the border, since the nearest home-country VL on any path *is* the border.
+A voltage level outside the home area is kept iff its shortest-path distance (in hops, over the voltage
+level adjacency graph) to the home area is ``<= n_hops``.
 
-This is an approximation: the removed foreign network beyond ``n_hops`` is frozen into boundary
-injections at the base operating point, so the foreign reaction past the cut is not modelled.
-Reduce on the raw imported network, before :func:`tensio.process.objective.levers.preparation.prepare_network`.
+This is an approximation: the network removed beyond ``n_hops`` is frozen into boundary injections at the
+base operating point, so its reaction past the cut is not modelled. Reduce the raw imported network, then
+create the problem on it (:meth:`tensio.problem.TensioProblem.create`); the loss keeps the branches next to
+a large boundary injection out of the score (:mod:`tensio.process.objective.fictitious`).
 """
 import collections
 import logging
@@ -93,24 +92,27 @@ def _as_country_list(home_countries: str | Sequence[str]) -> list[str]:
     return [home_countries] if isinstance(home_countries, str) else list(home_countries)
 
 
-def voltage_levels_to_keep(network: pn.Network, home_countries: str | Sequence[str], n_hops: int = 3) -> list[str]:
-    """Home-country VLs + foreign VLs within ``n_hops`` of the border. See module docstring."""
-    home_countries = _as_country_list(home_countries)
+def voltage_levels_in_countries(network: pn.Network, countries: str | Sequence[str]) -> list[str]:
+    """The voltage levels whose substation is in one of *countries* (ISO codes as pypowsybl reports them)."""
+    countries = _as_country_list(countries)
     vls = network.get_voltage_levels(attributes=["substation_id"])
-    subs = network.get_substations(attributes=["country"])
-    vl_country = vls["substation_id"].map(subs["country"])
+    vl_country = vls["substation_id"].map(network.get_substations(attributes=["country"])["country"])
+    return sorted(vls.index[vl_country.isin(countries)])
 
-    home = set(vls.index[vl_country.isin(home_countries)])
+
+def voltage_levels_around(network: pn.Network, voltage_level_ids: Sequence[str], n_hops: int = 3) -> list[str]:
+    """*voltage_level_ids* (the home area) plus every voltage level within ``n_hops`` of it."""
+    existing = set(network.get_voltage_levels(attributes=[]).index)
+    home = set(voltage_level_ids)
     if not home:
-        raise ValueError(f"no voltage level found for home countries {home_countries!r} — nothing to keep")
-    foreign = set(vls.index) - home
-
+        raise ValueError("no voltage level to reduce around: nothing to keep")
+    if home - existing:
+        raise ValueError(f"voltage level(s) {sorted(home - existing)} are not in the network")
     adj = _voltage_level_adjacency(network)
 
-    # Multi-source BFS from the whole home set: distance = hops from the nearest home VL.
+    # Multi-source BFS from the whole home set: distance = hops from the nearest home voltage level.
     dist = {vl: 0 for vl in home}
     queue = deque(home)
-    kept_foreign: set[str] = set()
     while queue:
         u = queue.popleft()
         if dist[u] >= n_hops:
@@ -118,27 +120,39 @@ def voltage_levels_to_keep(network: pn.Network, home_countries: str | Sequence[s
         for v in adj[u]:
             if v not in dist:
                 dist[v] = dist[u] + 1
-                if v in foreign:
-                    kept_foreign.add(v)
                 queue.append(v)
+    return sorted(dist)
 
-    return sorted(home | kept_foreign)
 
-
-def reduce_to_border(network: pn.Network, home_countries: str | Sequence[str], n_hops: int = 3,
-                     with_boundary_lines: bool = True) -> dict:
-    """Reduce *network* in place to the border neighbourhood (``n_hops``) of *home_countries*.
+def reduce_around(network: pn.Network, voltage_level_ids: Sequence[str], n_hops: int = 3,
+                  with_boundary_lines: bool = True) -> dict:
+    """Reduce *network* in place to *voltage_level_ids* and their ``n_hops`` neighbourhood.
 
     Returns a small stats dict. ``with_boundary_lines=True`` replaces cut lines with boundary
     lines so the reduced network keeps its boundary injections and stays solvable.
     """
-    n_before = len(network.get_voltage_levels())
-    home_countries = _as_country_list(home_countries)
-    keep = voltage_levels_to_keep(network, home_countries=home_countries, n_hops=n_hops)
+    n_before = len(network.get_voltage_levels(attributes=[]))
+    keep = voltage_levels_around(network, voltage_level_ids, n_hops=n_hops)
     network.reduce_by_ids(ids=keep, with_boundary_lines=with_boundary_lines)
-    n_after = len(network.get_voltage_levels())
-    stats = {"n_hops": n_hops, "home_countries": home_countries,
-             "vl_before": n_before, "vl_kept": len(keep), "vl_after": n_after}
-    logger.info("network reduction around %s border (n_hops=%d): %d -> %d voltage levels (kept %d)",
-                "/".join(home_countries), n_hops, n_before, n_after, len(keep))
-    return stats
+    n_after = len(network.get_voltage_levels(attributes=[]))
+    logger.info("network reduction (n_hops=%d): %d -> %d voltage levels (kept %d)", n_hops, n_before, n_after, len(keep))
+    return {"n_hops": n_hops, "vl_before": n_before, "vl_kept": len(keep), "vl_after": n_after}
+
+
+def voltage_levels_to_keep(network: pn.Network, home_countries: str | Sequence[str], n_hops: int = 3) -> list[str]:
+    """The voltage levels of *home_countries* plus the foreign ones within ``n_hops`` of the border."""
+    home = voltage_levels_in_countries(network, home_countries)
+    if not home:
+        raise ValueError(f"no voltage level found for home countries {_as_country_list(home_countries)!r} "
+                         "— nothing to keep")
+    return voltage_levels_around(network, home, n_hops=n_hops)
+
+
+def reduce_to_border(network: pn.Network, home_countries: str | Sequence[str], n_hops: int = 3,
+                     with_boundary_lines: bool = True) -> dict:
+    """Reduce *network* in place to *home_countries* and the ``n_hops`` neighbourhood of their border:
+    :func:`reduce_around` the voltage levels of those countries."""
+    home_countries = _as_country_list(home_countries)
+    keep = voltage_levels_to_keep(network, home_countries, n_hops=0)
+    return {**reduce_around(network, keep, n_hops=n_hops, with_boundary_lines=with_boundary_lines),
+            "home_countries": home_countries}

@@ -1,0 +1,193 @@
+# Copyright (c) 2026, RTE (http://www.rte-france.com)
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+# SPDX-License-Identifier: MPL-2.0
+#
+"""All the levers of a problem, the counterpart of the objective: which elements a decision acts on, how a
+delta becomes a physical action, and what the gradient relaxes."""
+import copy
+from collections.abc import Mapping, Sequence
+
+import pandas as pd
+import pypowsybl.network as pn
+from energnn.graph import Graph
+
+from .lines import ControllableLines
+from .preparation import LINES_ID_COLUMN, SHUNTS_ID_COLUMN, ZONES_ID_COLUMN, prepare_network
+from .secondary_voltage_control import ControllableSecondaryVoltageControlZones
+from .shunts import ControllableShunts
+
+#: How a lever family is chosen: ``True`` = every element the network has, ``False`` = none, or an explicit
+#: selection, a list of ids or a table.
+LeverSelection = bool | Sequence[str] | pd.DataFrame
+
+_FAMILIES = (ControllableShunts, ControllableLines, ControllableSecondaryVoltageControlZones)
+
+
+def _lever_table(selection: LeverSelection, id_column: str) -> pd.DataFrame:
+    """An explicit lever selection as the table :func:`~tensio.process.objective.levers.preparation.prepare_network` reads: a table
+    passes through, a list of ids (``False`` = none) becomes an empty table indexed by them."""
+    if isinstance(selection, pd.DataFrame):
+        return selection
+    if selection is False:
+        selection = []
+    if isinstance(selection, (str, bool)) or selection is None:
+        raise TypeError(f"Expected True, False, a list of ids or a table to select {id_column!r}, "
+                        f"got {selection!r}")
+    return pd.DataFrame(index=pd.Index(list(selection), name=id_column))
+
+
+class Levers:
+    """The levers a decision acts on, all families together: shunt compensators and lines (on/off) and
+    secondary voltage control zones (continuous target voltage).
+
+    ``Levers()`` opens every line, every linear shunt compensator and every secondary voltage control zone
+    the network carries, with the default relaxation. Each family takes ``True`` (all, the default),
+    ``False`` (none) or an explicit selection, a list of ids or a table.
+
+    Like the objective, it is first a description, then tied to a network: :meth:`bound` prepares the
+    network and builds the families, which :meth:`TensioProblem.create <tensio.problem.TensioProblem.create>`
+    does. Once bound, ``controllable_shunts``, ``controllable_lines`` and
+    ``controllable_secondary_voltage_control_zones`` are the families themselves (their ``df`` lists the
+    levers, their attributes are the parameters below, adjustable at any time), and the object maps a
+    decision to its physical action (:meth:`inject_decision`).
+
+    :param controllable_shunts: ``True`` = every linear shunt compensator of the network; or a list of
+        shunt ids; or a table indexed by (or with a column) ``shunt_id``.
+    :param controllable_lines: ``True`` = every line of the network; or a list of line ids; or a table
+        indexed by (or with a column) ``line_id``.
+    :param controllable_secondary_voltage_control_zones: ``True`` = every zone the network already carries
+        (its ``secondaryVoltageControl`` extension); or a list of zone names among those; or a table with
+        the columns ``zone_name``, ``voltage_level_id``, ``active_units``, ``inactive_units``, which DEFINES
+        the zones and is imported into the network, replacing any it carries. ``False`` gives no zone lever
+        and leaves the network's secondary voltage control untouched.
+    :param init_shunt_factor: A shunt's logit at a zero decision is ``±init_shunt_factor`` (on / off).
+    :param delta_shunt_factor: Logit per unit of decision; a shunt is on when its logit is positive.
+    :param shunts_beta: Weight of the shunts' relaxed (straight-through sigmoid) gradient.
+    :param shunts_alpha_reg: Weight of the prior pulling a shunt's logit toward 0.
+    :param init_lines_factor: A line's logit at a zero decision (positive = connected).
+    :param delta_lines_factor: Logit per unit of decision; a line is connected when its logit is positive.
+    :param lines_beta: Weight of the lines' relaxed gradient.
+    :param lines_alpha_reg: Weight of the prior pulling a line's logit toward 0.
+    :param init_svc_zones_factor: Factor on a zone's target voltage at a zero decision.
+    :param delta_svc_zones_factor: kV of target voltage per unit of decision (0 freezes the family).
+    :param svc_zones_beta: Weight of the zones' gradient.
+    """
+
+    def __init__(
+        self,
+        controllable_shunts: LeverSelection = True,
+        controllable_lines: LeverSelection = True,
+        controllable_secondary_voltage_control_zones: LeverSelection = True,
+        *,
+        init_shunt_factor: float = 1.0,
+        delta_shunt_factor: float = 1.0,
+        shunts_beta: float = 1.0,
+        shunts_alpha_reg: float = 0.3,
+        init_lines_factor: float = 1.0,
+        delta_lines_factor: float = 1.0,
+        lines_beta: float = 1.0,
+        lines_alpha_reg: float = 0.3,
+        init_svc_zones_factor: float = 1.0,
+        delta_svc_zones_factor: float = 1.0,
+        svc_zones_beta: float = 1.0,
+    ):
+        self.controllable_shunts = controllable_shunts
+        self.controllable_lines = controllable_lines
+        self.controllable_secondary_voltage_control_zones = controllable_secondary_voltage_control_zones
+        #: Each family's constructor keywords, by family key, until the families are built.
+        self._parameters: dict[str, dict] = {
+            ControllableShunts.key: {"init_shunt_factor": init_shunt_factor, "delta_shunt_factor": delta_shunt_factor,
+                                         "beta": shunts_beta, "alpha_reg": shunts_alpha_reg},
+            ControllableLines.key: {"init_lines_factor": init_lines_factor, "delta_lines_factor": delta_lines_factor,
+                                        "beta": lines_beta, "alpha_reg": lines_alpha_reg},
+            ControllableSecondaryVoltageControlZones.key: {
+                "init_svc_zones_factor": init_svc_zones_factor, "delta_svc_zones_factor": delta_svc_zones_factor,
+                "beta": svc_zones_beta},
+        }
+        #: The built families, in decision order; ``None`` until :meth:`bound`.
+        self.families: tuple | None = None
+
+    @classmethod
+    def from_config(
+        cls,
+        cfg: Mapping | None = None,
+        *,
+        controllable_shunts: LeverSelection = True,
+        controllable_lines: LeverSelection = True,
+        controllable_secondary_voltage_control_zones: LeverSelection = True,
+    ) -> "Levers":
+        """The config form: *cfg* holds one section per family, named by its key (``controllable_shunts``,
+        ``controllable_lines``, ``controllable_secondary_voltage_control_zones``), each with keyword
+        arguments of that family (``delta_lines_factor``, ``beta``, ``alpha_reg``...). A missing section
+        or key takes the default; other sections of *cfg* are ignored."""
+        levers = cls(controllable_shunts, controllable_lines, controllable_secondary_voltage_control_zones)
+        for family in _FAMILIES:
+            levers._parameters[family.key].update((cfg or {}).get(family.key) or {})
+        return levers
+
+    @classmethod
+    def from_families(cls, controllable_shunts: ControllableShunts, controllable_lines: ControllableLines,
+                      controllable_secondary_voltage_control_zones: ControllableSecondaryVoltageControlZones) -> "Levers":
+        """Already-built families (a saved instance's) as bound levers."""
+        levers = cls()
+        levers._set_families(controllable_shunts, controllable_lines, controllable_secondary_voltage_control_zones)
+        return levers
+
+    def _set_families(self, *families) -> None:
+        self.families = tuple(families)
+        for family in families:
+            setattr(self, family.key, family)
+
+    def bound(self, network: pn.Network) -> "Levers":
+        """A copy of these levers tied to *network*, which is prepared **in place** for them
+        (:func:`~tensio.process.objective.levers.preparation.prepare_network`: controllable shunts connected, zones imported). These
+        levers are left as they are, so one description can be bound to several networks."""
+        if self.families is not None:
+            raise RuntimeError("These levers are already tied to a network")
+        lines, shunts = self.controllable_lines, self.controllable_shunts
+        zones = self.controllable_secondary_voltage_control_zones
+        # Which levers: every element of the network, none, or an explicit selection.
+        if lines is True:
+            lines = network.get_lines(attributes=[]).index
+        if shunts is True:
+            model_type = network.get_shunt_compensators(attributes=["model_type"])["model_type"]
+            shunts = model_type.index[model_type == "LINEAR"]
+        # Only a table DEFINES zones (pilot, units); anything else selects among the network's own.
+        zones_definition = zones if isinstance(zones, pd.DataFrame) else None
+
+        network, zones_df, shunts_df, lines_df = prepare_network(
+            network=network, secondary_voltage_control_df=zones_definition,
+            shunts_df=_lever_table(shunts, SHUNTS_ID_COLUMN), lines_df=_lever_table(lines, LINES_ID_COLUMN))
+        if zones is False:
+            zones_df = zones_df.iloc[:0]
+        elif zones_definition is None and zones is not True:
+            zones_df = zones_df.loc[zones_df.index.isin(_lever_table(zones, ZONES_ID_COLUMN).index)]
+
+        bound = copy.copy(self)
+        bound._set_families(
+            ControllableShunts.build(network=network, shunts_df=shunts_df, cfg=self._parameters[ControllableShunts.key]),
+            ControllableLines.build(network=network, lines_df=lines_df, cfg=self._parameters[ControllableLines.key]),
+            ControllableSecondaryVoltageControlZones.build(
+                network=network, secondary_voltage_control_df=zones_df,
+                cfg=self._parameters[ControllableSecondaryVoltageControlZones.key]),
+        )
+        return bound
+
+    def _bound_families(self) -> tuple:
+        if self.families is None:
+            raise RuntimeError("These levers are not tied to a network yet: use levers.bound(network), or pass "
+                               "them to TensioProblem.create(network, levers=...)")
+        return self.families
+
+    def inject_decision(self, decision: Graph, network: pn.Network) -> None:
+        """Apply *decision* to *network*: each family turns its deltas into its physical action (switch
+        the shunts and lines on the sign of their logit, move the zones' target voltage)."""
+        for family in self._bound_families():
+            family.inject_decision(decision.hyper_edge_sets[family.key], network)
+
+    def metric_values(self, decision: Graph) -> dict:
+        """Physical lever values for the batch metrics, keyed by decision key (each family's ``metric_values``)."""
+        return {family.key: family.metric_values(decision.hyper_edge_sets[family.key])
+                for family in self._bound_families()}

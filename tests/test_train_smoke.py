@@ -141,12 +141,12 @@ def test_training_runs_end_to_end(tmp_path):
     run_cfg = OmegaConf.to_container(problem_cfg, resolve=True)
 
     net_118, lines_118, shunts_118, secondary_voltage_control_118 = _IEEE118
-    pb_118 = TensioProblem.create(
+    pb_118 = TensioProblem.create_from_path(
         network_path=net_118, lines_path=lines_118, shunts_path=shunts_118,
         secondary_voltage_control_path=secondary_voltage_control_118, cfg=problem_cfg
     )
     net_300 = _ieee300_tensio_network(str(tmp_path / "ieee300_fr.xiidm"))
-    pb_300 = TensioProblem.create(
+    pb_300 = TensioProblem.create_from_path(
         network_path=net_300,
         lines_path=os.path.join(_IEEE300_CFG_DIR, "controllable_lines.csv"),
         shunts_path=os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),
@@ -206,12 +206,12 @@ def test_eval_on_heterogeneous_batch(tmp_path):
     run_cfg = OmegaConf.to_container(problem_cfg, resolve=True)
 
     net_118, lines_118, shunts_118, secondary_voltage_control_118 = _IEEE118
-    pb_118 = TensioProblem.create(
+    pb_118 = TensioProblem.create_from_path(
         network_path=net_118, lines_path=lines_118, shunts_path=shunts_118,
         secondary_voltage_control_path=secondary_voltage_control_118, cfg=problem_cfg
     )
     net_300 = _ieee300_tensio_network(str(tmp_path / "ieee300_fr.xiidm"))
-    pb_300 = TensioProblem.create(
+    pb_300 = TensioProblem.create_from_path(
         network_path=net_300,
         lines_path=os.path.join(_IEEE300_CFG_DIR, "controllable_lines.csv"),
         shunts_path=os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),
@@ -249,7 +249,7 @@ def test_eval_on_violated_ieee300(tmp_path):
 
     net, n_caps = _violated_ieee300_network(str(tmp_path / "ieee300_violated.xiidm"))
     assert n_caps > 0, "no capacitive controllable shunts available to deactivate"
-    pb = TensioProblem.create(
+    pb = TensioProblem.create_from_path(
         network_path=net,
         lines_path=os.path.join(_IEEE300_CFG_DIR, "controllable_lines.csv"),
         shunts_path=os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),

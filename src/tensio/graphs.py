@@ -48,6 +48,9 @@ class TensioGraphs(TensioStructures):
     ``_statistics_axis`` (``None`` for one problem, 1, the members, for a batch)."""
 
     _statistics_axis: int | None = None
+    #: Whether ``get_context`` returns the context's statistics on a metrics step. Off by default: the context
+    #: does not change between steps, and the statistics cost a deep copy of it. A batch sets it from its loader.
+    context_metrics: bool = False
 
     def _graph_out(self, graph: Graph) -> Graph:
         """The graph as handed to the caller."""

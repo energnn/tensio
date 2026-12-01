@@ -8,11 +8,10 @@
 the actor's own node — and how a load that failed is reported back to the batch."""
 import shutil
 import tempfile
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
-
-from omegaconf import DictConfig
 
 from ..problem import TensioProblem
 
@@ -22,13 +21,13 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class FileSource:
-    """Raw grid files: the actor prepares the network and builds the problem (``TensioProblem.create``)."""
+    """Raw grid files: the actor prepares the network and builds the problem (``TensioProblem.create_from_path``)."""
 
     network_path: str
-    lines_path: str
-    shunts_path: str
-    secondary_voltage_control_path: str
-    cfg: DictConfig
+    lines_path: str | None = None
+    shunts_path: str | None = None
+    secondary_voltage_control_path: str | None = None
+    cfg: Mapping | None = None
     name: str | None = None  # default: the network path
 
     @property
@@ -36,8 +35,9 @@ class FileSource:
         return self.name or self.network_path
 
     def load(self, actor: "TensioProblemRay") -> TensioProblem:
-        return TensioProblem.create(network_path=self.network_path, lines_path=self.lines_path, shunts_path=self.shunts_path,
-                                 secondary_voltage_control_path=self.secondary_voltage_control_path, cfg=self.cfg)
+        return TensioProblem.create_from_path(
+            network_path=self.network_path, lines_path=self.lines_path, shunts_path=self.shunts_path,
+            secondary_voltage_control_path=self.secondary_voltage_control_path, cfg=self.cfg)
 
 
 @dataclass(frozen=True)

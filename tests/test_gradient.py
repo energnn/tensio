@@ -42,7 +42,7 @@ _CFG = DictConfig({
     "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 1.0},
     "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 1.0},
     "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-    "loss": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    "loss": {"min_nominal_v": 200.0, "epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
 })
 _REFERENCE = np.load(os.path.join(_TESTS_DIR, "data", "ieee118_gradient_reference.npz"))
 _FAMILIES = ("controllable_shunts", "controllable_lines", "controllable_secondary_voltage_control_zones")
@@ -50,7 +50,7 @@ _FAMILIES = ("controllable_shunts", "controllable_lines", "controllable_secondar
 
 @pytest.fixture(scope="module")
 def problem() -> TensioProblem:
-    return TensioProblem.create(**_PATHS, cfg=_CFG)
+    return TensioProblem.create_from_path(**_PATHS, cfg=_CFG)
 
 
 def _decision(problem, tag: str):

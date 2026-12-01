@@ -6,12 +6,12 @@
 #
 """Line lever family."""
 import logging
+from collections.abc import Mapping
 
 import numpy as np
 import pandas as pd
 import pypowsybl.network as pn
 from energnn.graph import HyperEdgeSet
-from omegaconf import DictConfig
 from pypowsybl.sensitivity import SensitivityVariableType
 
 from .binary import _BinaryLevers
@@ -37,7 +37,7 @@ class ControllableLines(_BinaryLevers):
         self.alpha_reg = alpha_reg
 
     @classmethod
-    def build(cls, network: pn.Network, lines_df: pd.DataFrame, cfg: DictConfig) -> "ControllableLines":
+    def build(cls, network: pn.Network, lines_df: pd.DataFrame, cfg: Mapping) -> "ControllableLines":
         """Build from a network and the controllable-lines CSV index (which lines to control).
 
         Drops the listed lines already offline: a line can be switched off during the descent but not back on, and

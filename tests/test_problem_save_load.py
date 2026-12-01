@@ -38,6 +38,7 @@ _CFG = DictConfig(
         "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 0.4},
         "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
         "loss": {
+            "min_nominal_v": 200.0,
             "epsilon_i": 0.05,
             "epsilon_v": 0.05,
             "lambda_i": 1.0,
@@ -77,7 +78,7 @@ def _ieee300_tensio_network(path: str) -> str:
 @pytest.fixture(scope="module")
 def ieee118_problem() -> TensioProblem:
     network_path, lines_path, shunts_path, secondary_voltage_control_path = _IEEE118
-    return TensioProblem.create(
+    return TensioProblem.create_from_path(
         network_path=network_path, lines_path=lines_path, shunts_path=shunts_path,
         secondary_voltage_control_path=secondary_voltage_control_path, cfg=_CFG
     )
@@ -86,7 +87,7 @@ def ieee118_problem() -> TensioProblem:
 @pytest.fixture(scope="module")
 def ieee300_problem(tmp_path_factory) -> TensioProblem:
     network_path = _ieee300_tensio_network(str(tmp_path_factory.mktemp("ieee300") / "ieee300_fr.xiidm"))
-    return TensioProblem.create(
+    return TensioProblem.create_from_path(
         network_path=network_path,
         lines_path=os.path.join(_IEEE300_CFG_DIR, "controllable_lines.csv"),
         shunts_path=os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),

@@ -41,8 +41,7 @@ def inject_decision(process: "TensioProcess", decision: Graph) -> None:
     # if an injection below raises halfway.
     process._solved_key = None
     process._solved_n_lf_iterations = float("nan")
-    for family in process.families:
-        family.inject_decision(decision.hyper_edge_sets[family.key], process.network)
+    process.levers.inject_decision(decision, process.network)
 
 
 def ensure_solved(process: "TensioProcess", decision: Graph, report_node=None) -> bool:
