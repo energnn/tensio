@@ -7,12 +7,12 @@
 
 import logging
 import random
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 from energnn.graph import GraphShape
 from energnn.problem import ProblemLoader
 from energnn_feature_store_client import ProblemDataset
-from omegaconf import DictConfig, OmegaConf
 
 from ..graphs import TensioStructures
 from .actor import TensioProblemRay
@@ -21,6 +21,16 @@ from .sources import FeatureStoreSource
 
 logger = logging.getLogger("tensio")
 driver_logger = logging.getLogger(__name__)
+
+
+def _plain_config(cfg):
+    """*cfg* as plain ``dict`` / ``list`` / scalars, whatever mapping it came as (a ``dict``, an OmegaConf
+    config, whose interpolations are resolved by reading it, ...)."""
+    if isinstance(cfg, Mapping):
+        return {key: _plain_config(value) for key, value in cfg.items()}
+    if isinstance(cfg, Sequence) and not isinstance(cfg, (str, bytes)):
+        return [_plain_config(value) for value in cfg]
+    return cfg
 
 
 class TensioProblemLoader(TensioStructures, ProblemLoader):
@@ -46,7 +56,7 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
         envs: list[TensioProblemRay],
         shuffle: bool = False,
         seed: int = 0,
-        problem_cfg: DictConfig | None = None,
+        problem_cfg: Mapping | None = None,
         feature_store_cfg=None,
         context_metrics: bool = False,
     ):
@@ -62,10 +72,8 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
         # Only the network-dependent state (objective selection, lever definitions) is fixed when an
         # instance is built; the objective cost weights, relaxation factors and estimator are plain
         # scalars re-applied to every batch's actors from problem_cfg (see TensioProblem.apply_run_config).
-        # Resolve to a plain container so it crosses the Ray boundary without OmegaConf's struct flags.
-        self._run_cfg = (
-            OmegaConf.to_container(problem_cfg, resolve=True) if problem_cfg is not None else None
-        )
+        # As plain containers, so it crosses the Ray boundary whatever config library it came from.
+        self._run_cfg = _plain_config(problem_cfg) if problem_cfg is not None else None
         random.seed(seed)
         self.context_max_shape = GraphShape.from_jsonable_dict(self.dataset.context_max_shape)
         self.decision_max_shape = GraphShape.from_jsonable_dict(self.dataset.decision_max_shape)

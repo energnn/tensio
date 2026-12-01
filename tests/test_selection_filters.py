@@ -16,11 +16,15 @@ import os
 import pandas as pd
 import pypowsybl.network as pn
 import pytest
-from omegaconf import DictConfig
 
-from tensio.process import TensioProcess
+from tensio.process import Loss
 from tensio.process.objective.selection import SELECTION_KEYS, select_monitored_elements
-from tensio.reduction import reduce_to_border, voltage_levels_to_keep
+from tensio.reduction import (
+    reduce_around,
+    reduce_to_border,
+    voltage_levels_around,
+    voltage_levels_to_keep,
+)
 
 _DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 _NETWORK = os.path.join(_DATA, "networks", "ieee118.xiidm")
@@ -43,9 +47,11 @@ def _home_country(network: pn.Network) -> str:
     return countries[0]
 
 
-def test_new_keys_are_selection_only():
-    """Left out of SELECTION_KEYS they would be forwarded to Loss.__init__ (TypeError)."""
-    assert {"countries", "exclude_voltage_level_id_regex"} <= set(SELECTION_KEYS)
+def test_selection_keys_are_loss_filters():
+    """Every selection key is a filter of Loss, kept in ``selection`` apart from the run-time weights."""
+    loss = Loss(**{key: None for key in SELECTION_KEYS})
+    assert set(loss.selection) == set(SELECTION_KEYS)
+    assert not any(hasattr(loss, key) for key in SELECTION_KEYS)
 
 
 def test_voltage_level_id_regex(network):
@@ -82,19 +88,15 @@ def test_reduction_home_countries(network):
         reduce_to_border(network, home_countries=["BE" if home != "BE" else "DE"], n_hops=1)
 
 
-def test_reduction_requires_countries():
-    """The border reduction's home area is loss.countries: no countries, no reduction."""
-    cfg = DictConfig({
-        "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 0.2},
-        "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 0.4},
-        "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-        "loss": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
-    })
-    with pytest.raises(ValueError, match="loss.countries"):
-        TensioProcess.build_from_files(
-            network_path=_NETWORK,
-            lines_path=os.path.join(_DATA, "config", "controllable_lines.csv"),
-            shunts_path=os.path.join(_DATA, "config", "controllable_shunts.csv"),
-            secondary_voltage_control_path=os.path.join(_DATA, "config", "secondary_voltage_control_zones.csv"),
-            cfg=cfg, reduce_border_hops=2,
-        )
+def test_reduce_around_any_voltage_levels(network):
+    """The reduction is not tied to countries: any set of voltage levels is a home area."""
+    home = sorted(network.get_voltage_levels(attributes=[]).index)[:5]
+    assert voltage_levels_around(network, home, n_hops=0) == home
+    one_hop = voltage_levels_around(network, home, n_hops=1)
+    assert set(home) < set(one_hop) < set(network.get_voltage_levels(attributes=[]).index)
+    with pytest.raises(ValueError, match="not in the network"):
+        voltage_levels_around(network, ["NOT_A_VOLTAGE_LEVEL"])
+
+    stats = reduce_around(network, home, n_hops=1)
+    assert sorted(network.get_voltage_levels(attributes=[]).index) == one_hop
+    assert stats["vl_after"] == len(one_hop)

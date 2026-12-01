@@ -6,7 +6,7 @@
 #
 """Getting a network ready for its levers: keep the listed shunts and lines the network has, connect the
 controllable shunts without changing what they inject, and import the secondary voltage control zones
-(:mod:`.svc_importer`)."""
+(:mod:`.svc_importer`). :meth:`Levers.bound <tensio.process.Levers.bound>` runs it."""
 import logging
 
 import pandas as pd
@@ -88,14 +88,25 @@ def set_missing_regulated_sides(network: pn.Network) -> None:
         network.update_ratio_tap_changers(pd.DataFrame({"regulated_side": "TWO"}, index=missing))
 
 
+def existing_zones(network: pn.Network) -> pd.DataFrame:
+    """The secondary voltage control zones *network* carries, an empty table when it has no such extension
+    (pypowsybl raises then, and refuses to create an extension without a zone)."""
+    try:
+        return network.get_extensions("secondaryVoltageControl", "zones")
+    except Exception:  # noqa: BLE001 - no secondaryVoltageControl extension on this network
+        return pd.DataFrame({"target_v": pd.Series(dtype=float), "bus_ids": pd.Series(dtype=str)}).rename_axis("name")
+
+
 def prepare_network(
-    *, network: pn.Network, secondary_voltage_control_df: pd.DataFrame, shunts_df: pd.DataFrame, lines_df: pd.DataFrame
+    *, network: pn.Network, secondary_voltage_control_df: pd.DataFrame | None, shunts_df: pd.DataFrame,
+    lines_df: pd.DataFrame
 ) -> tuple[pn.Network, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Prepare a network for voltage management: index each input table by its identifier column, keep the
     shunts and lines the network has, connect the controllable shunts, give the non-regulating ratio tap
     changers a regulated side (:func:`set_missing_regulated_sides`) and import the secondary voltage
-    control zones, kept when the network accepted them. Returns ``(network, zones, shunts, lines)``."""
-    zones = _with_index(secondary_voltage_control_df, ZONES_ID_COLUMN)
+    control zones, kept when the network accepted them. With ``secondary_voltage_control_df=None`` nothing
+    is imported and the zones are the ones the network already carries (none without the extension).
+    Returns ``(network, zones, shunts, lines)``."""
     shunts = _keep_existing_rows(_with_index(shunts_df, SHUNTS_ID_COLUMN), network.get_shunt_compensators().index,
                                  label="controllable shunts")
     lines = _keep_existing_rows(_with_index(lines_df, LINES_ID_COLUMN), network.get_lines().index,
@@ -104,7 +115,11 @@ def prepare_network(
     _initialize_shunts(network=network, shunt_ids=shunts.index)
     # TODO: remove once pypowsybl reads a ratio tap changer without a regulated side again (1.17.0 per-unit regression).
     set_missing_regulated_sides(network)
-    SecondaryVoltageControlImporter(zones.reset_index()).import_to(network)
+    if secondary_voltage_control_df is None:
+        zone_ids = existing_zones(network).index
+        return network, pd.DataFrame(index=pd.Index(zone_ids, name=ZONES_ID_COLUMN)), shunts, lines
 
-    zone_ids = network.get_extensions("secondaryVoltageControl", "zones").index
+    zones = _with_index(secondary_voltage_control_df, ZONES_ID_COLUMN)
+    SecondaryVoltageControlImporter(zones.reset_index()).import_to(network)
+    zone_ids = existing_zones(network).index
     return network, zones.loc[zones.index.isin(zone_ids)], shunts, lines

@@ -5,16 +5,15 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 import time
+from collections.abc import Mapping
 
 import pandas as pd
 import pypowsybl.network as pn
 from energnn.graph import Graph
-from omegaconf import DictConfig
 
 from ..conversion import TENSIO_INPUT_CONVERTER
 from .objective.gradient import decision_gradient, retreat_gradient
-from .objective.levers import ControllableLines, ControllableSecondaryVoltageControlZones, ControllableShunts
-from .objective.levers.preparation import prepare_network
+from .objective.levers import ControllableLines, ControllableSecondaryVoltageControlZones, ControllableShunts, Levers
 from .objective.loss import Loss, loss_section
 from .objective.metrics import count_violations
 from .objective.score import decision_score, ensure_solved, inject_decision
@@ -39,20 +38,11 @@ class TensioProcess:
     reproduces the initial network state.
     """
 
-    def __init__(
-        self,
-        network: pn.Network,
-        loss: Loss,
-        controllable_shunts: ControllableShunts,
-        controllable_lines: ControllableLines,
-        controllable_secondary_voltage_control_zones: ControllableSecondaryVoltageControlZones,
-    ):
+    def __init__(self, network: pn.Network, loss: Loss, levers: Levers):
         self.network = network
         self.loss = loss
-        self.controllable_shunts = controllable_shunts
-        self.controllable_lines = controllable_lines
-        self.controllable_secondary_voltage_control_zones = controllable_secondary_voltage_control_zones
-        self.families = (controllable_shunts, controllable_lines, controllable_secondary_voltage_control_zones)
+        #: The levers, tied to the network (:meth:`Levers.bound`).
+        self.levers = levers
         # Coefficient of the retreat toward the zero decision, ``retreat_scale·decision``, that get_gradient
         # returns when the load flow at a decision diverges or raises: ONE code path for run_descent, the
         # batch actors and the trainer.
@@ -68,61 +58,88 @@ class TensioProcess:
         self._solved_converged: bool = False
         self._solved_n_lf_iterations: float = float("nan")
 
+    # The lever families, by their key: what the gradient, the saved format and the run config address.
+    @property
+    def families(self) -> tuple:
+        return self.levers.families
+
+    @property
+    def controllable_shunts(self) -> ControllableShunts:
+        return self.levers.controllable_shunts
+
+    @property
+    def controllable_lines(self) -> ControllableLines:
+        return self.levers.controllable_lines
+
+    @property
+    def controllable_secondary_voltage_control_zones(self) -> ControllableSecondaryVoltageControlZones:
+        return self.levers.controllable_secondary_voltage_control_zones
+
+    @classmethod
+    def build(cls, *, network: pn.Network, levers: Levers | None = None, loss: Loss | None = None) -> "TensioProcess":
+        """Build a TensioProcess from an in-memory network. Only *network* is required.
+
+        The network is prepared **in place** (controllable shunts connected, secondary voltage control
+        zones imported, see :func:`tensio.process.objective.levers.preparation.prepare_network`) and kept by the process: pass a
+        copy if the caller's network must stay untouched.
+
+        Args:
+            network: The pypowsybl network.
+            levers:  What a decision acts on, e.g. ``Levers(controllable_lines=[...],
+                     delta_lines_factor=0.05)``. ``None`` = ``Levers()``: every line, every linear shunt
+                     compensator and every secondary voltage control zone the network carries.
+            loss:    The cost function, e.g. ``Loss(lambda_j=0.01, countries=["FR"])``. ``None`` =
+                     ``Loss()``: every line, two-winding transformer and bus of the network.
+
+        Both are descriptions, bound to the network here (:meth:`Levers.bound`, :meth:`Loss.bound`) and
+        left untouched.
+
+        Returns:
+            A fully initialised :class:`TensioProcess`.
+        """
+        # The levers first: binding them prepares the network the loss then selects its elements on.
+        levers = (Levers() if levers is None else levers).bound(network)
+        return cls(network=network, levers=levers, loss=(Loss() if loss is None else loss).bound(network))
+
     @classmethod
     def build_from_files(
-        cls, *, network_path: str, lines_path: str, shunts_path: str, secondary_voltage_control_path: str, cfg: DictConfig,
-        reduce_border_hops: int | None = None,
+        cls,
+        *,
+        network_path: str,
+        lines_path: str | None = None,
+        shunts_path: str | None = None,
+        secondary_voltage_control_path: str | None = None,
+        cfg: Mapping | None = None,
     ) -> "TensioProcess":
-        """Build a TensioProcess from on-disk files and a configuration object.
+        """Build a TensioProcess from on-disk files: :meth:`build` on the loaded network, with the levers
+        and the loss described by the CSVs and a config.
 
         Args:
             network_path: Path to the network file (any format supported by pypowsybl).
             lines_path:     CSV (semicolon-separated) listing the controllable lines.
             shunts_path:    CSV (semicolon-separated) listing the controllable shunts.
             secondary_voltage_control_path: CSV (semicolon-separated) listing the secondary voltage control zones.
-            cfg:          Hydra / OmegaConf config with sub-configs for each component
-                          (``controllable_shunts``, ``controllable_lines``,
-                          ``controllable_secondary_voltage_control_zones``, ``loss``).
-            reduce_border_hops: If set, reduce the raw network around the border of the monitored
-                          countries (``cfg.loss.countries``, which must then be set) to keep
-                          only their voltage levels + foreign ones within this many hops, *before*
-                          preparation (see :func:`tensio.reduction.reduce_to_border`). ``None``
-                          = no reduction.
+            cfg:          Optional mapping (a plain ``dict``, an OmegaConf config, ...) with any of the
+                          sections ``controllable_shunts``, ``controllable_lines``,
+                          ``controllable_secondary_voltage_control_zones`` (:meth:`Levers.from_config`)
+                          and ``loss`` (keyword arguments of :class:`Loss`: selection filters and
+                          weights). A missing section or key takes its default.
+
+        A path left to ``None`` takes the family's default (every element the network has, :class:`Levers`).
 
         Returns:
             A fully initialised :class:`TensioProcess`.
         """
-        # 1. Import files.
-        network = pn.load(network_path)
-        # 1b. Optional border reduction on the raw network, before preparation so everything
-        # downstream (preparation, objective, controllables) sees the smaller network.
-        if reduce_border_hops is not None:
-            from tensio.reduction import reduce_to_border
-            # The home area of the reduction IS the monitored area: one config key, so they cannot disagree.
-            home_countries = loss_section(cfg).get("countries")
-            if not home_countries:
-                raise ValueError("reduce_border_hops is set but loss.countries is not: the border "
-                                 "reduction needs the home countries to keep (e.g. countries: [FR])")
-            reduce_to_border(network, home_countries=home_countries, n_hops=reduce_border_hops)
-        lines_df = pd.read_csv(lines_path, sep=";")
-        shunts_df = pd.read_csv(shunts_path, sep=";")
-        zones_df = pd.read_csv(secondary_voltage_control_path, sep=";")
+        def read(path: str | None) -> "pd.DataFrame | bool":
+            return True if path is None else pd.read_csv(path, sep=";")
 
-        # 2. Prepare network.
-        network, zones_df, shunts_df, lines_df = prepare_network(
-            network=network, secondary_voltage_control_df=zones_df, shunts_df=shunts_df, lines_df=lines_df)
-
-        # 3. Build the lever families and the objective.
-        return cls(
-            network=network,
-            controllable_shunts=ControllableShunts.build(network=network, shunts_df=shunts_df,
-                                                         cfg=cfg.controllable_shunts),
-            controllable_lines=ControllableLines.build(network=network, lines_df=lines_df, cfg=cfg.controllable_lines),
-            controllable_secondary_voltage_control_zones=ControllableSecondaryVoltageControlZones.build(
-                network=network, secondary_voltage_control_df=zones_df,
-                cfg=cfg.controllable_secondary_voltage_control_zones),
-            loss=Loss.build(network=network, cfg=loss_section(cfg)),
+        levers = Levers.from_config(
+            cfg,
+            controllable_shunts=read(shunts_path),
+            controllable_lines=read(lines_path),
+            controllable_secondary_voltage_control_zones=read(secondary_voltage_control_path),
         )
+        return cls.build(network=pn.load(network_path), levers=levers, loss=Loss(**loss_section(cfg)))
 
     def extract_context(self) -> Graph:
         """Convert the current network state into a Graph context for the GNN."""
@@ -150,7 +167,7 @@ class TensioProcess:
 
     def lever_metric_values(self, decision: Graph) -> dict:
         """Physical lever values for the batch metrics, keyed by decision key (each family's ``metric_values``)."""
-        return {f.key: f.metric_values(decision.hyper_edge_sets[f.key]) for f in self.families}
+        return self.levers.metric_values(decision)
 
     def get_gradient(self, decision: Graph) -> tuple[Graph, dict]:
         """The gradient of the objective with respect to *decision*, shaped like *decision*.

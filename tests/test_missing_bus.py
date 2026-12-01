@@ -28,7 +28,7 @@ _CFG = DictConfig({
     "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 1.0},
     "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 1.0},
     "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 1.0},
-    "loss": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    "loss": {"min_nominal_v": 200.0, "epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
 })
 
 

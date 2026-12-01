@@ -5,7 +5,8 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 """The three lever families a decision acts on — shunt compensators, lines and secondary voltage control
-zones, one module each, plus what the on/off ones share (:mod:`.binary`).
+zones, one module each, plus what the on/off ones share (:mod:`.binary`) — and :class:`Levers`, which holds
+them all: what a problem is created with. Binding them to a network prepares it (:mod:`.preparation`).
 
 A decision holds one delta δ per lever, in the hyper-edge set named by the family's ``key``. Each family
 maps δ to its physical action (``inject_decision``) and gives the gradient its relaxation
@@ -17,6 +18,7 @@ A family's ``key`` names it everywhere: its decision hyper-edge set, its ``probl
 (whose keys are its constructor arguments), its ``TensioProcess`` attribute and its state in a saved instance.
 Renaming any of these changes the saved format: bump :data:`tensio.problem_io.CODE_VERSION`.
 """
+from .levers import Levers, LeverSelection
 from .lines import ControllableLines
 from .secondary_voltage_control import ControllableSecondaryVoltageControlZones
 from .shunts import ControllableShunts
@@ -24,4 +26,5 @@ from .shunts import ControllableShunts
 #: The lever families, in decision order.
 FAMILIES = (ControllableShunts, ControllableLines, ControllableSecondaryVoltageControlZones)
 
-__all__ = ["FAMILIES", "ControllableLines", "ControllableSecondaryVoltageControlZones", "ControllableShunts"]
+__all__ = ["FAMILIES", "ControllableLines", "ControllableSecondaryVoltageControlZones", "ControllableShunts",
+           "LeverSelection", "Levers"]

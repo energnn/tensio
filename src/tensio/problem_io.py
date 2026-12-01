@@ -18,7 +18,7 @@ from zipfile import ZipFile, is_zipfile
 import pypowsybl.network as pn
 from energnn.graph import Graph
 
-from .process import FAMILIES, ControllableSecondaryVoltageControlZones, Loss, TensioProcess
+from .process import FAMILIES, ControllableSecondaryVoltageControlZones, Levers, Loss, TensioProcess
 from .process.objective.levers.preparation import set_missing_regulated_sides
 
 logger = logging.getLogger("tensio")
@@ -143,7 +143,8 @@ def _read_dir(path: str) -> tuple[TensioProcess, Graph, object]:
     zones = components[ControllableSecondaryVoltageControlZones.key]
     if not hasattr(zones, "pilot_nominal_v"):  # instances saved before it was stored
         zones.pilot_nominal_v = zones.nominal_voltages(network)
-    process = TensioProcess(network=network, **components)
+    process = TensioProcess(network=network, loss=components["loss"],
+                            levers=Levers.from_families(*(components[family.key] for family in FAMILIES)))
     # Instances saved before context persistence do not carry this key. Rebuild only for those legacy
     # instances; current instances retain the graph exactly as it was produced at build time.
     context = state.get("context")

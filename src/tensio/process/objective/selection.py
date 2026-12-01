@@ -4,12 +4,12 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-"""Which elements the objective monitors, chosen once when an instance is built: the buses of the
-non-fictitious voltage levels above a minimum nominal voltage, and the connected branches between them with
-their permanent current limits. Two optional, operator-specific filters narrow the voltage levels further:
-``countries`` (keep only the substations of these countries) and ``exclude_voltage_level_id_regex`` (drop
-the voltage levels whose id matches, e.g. an operator's naming convention for equivalent nodes); both are
-off by default. A branch touching a voltage level that carries a large border-reduction
+"""Which elements the objective monitors, chosen once when an instance is built: by default every bus of
+the non-fictitious voltage levels, and the connected branches between them with their permanent current
+limits. Three optional filters narrow the voltage levels, all off by default: ``min_nominal_v`` (keep the
+voltage levels above a nominal voltage), ``countries`` (keep only the substations of these countries) and
+``exclude_voltage_level_id_regex`` (drop the voltage levels whose id matches, e.g. an operator's naming
+convention for equivalent nodes). A branch touching a voltage level that carries a large border-reduction
 injection (:mod:`.fictitious`) is split off as excluded: monitored for reports, kept out of the score."""
 import logging
 from collections.abc import Sequence
@@ -35,17 +35,18 @@ class MonitoredElements(NamedTuple):
 
 
 def select_monitored_elements(
-    network: pn.Network, *, min_nominal_v: float = 200.0, countries: Sequence[str] | None = None,
+    network: pn.Network, *, min_nominal_v: float = 0.0, countries: Sequence[str] | None = None,
     exclude_voltage_level_id_regex: str | None = None, exclude_branches_near_fictitious_injection: bool = True,
     fictitious_p0_threshold: float = 10.0, fictitious_q0_threshold: float = 10.0,
 ) -> MonitoredElements:
     """The elements the objective monitors on *network* (see the module docstring).
 
-    :param min_nominal_v: Minimum nominal voltage (kV) a voltage level must exceed to be monitored.
+    :param min_nominal_v: Minimum nominal voltage (kV) a voltage level must exceed to be monitored. The
+        default, 0, keeps every voltage level.
     :param countries: Keep only the substations whose ``country`` is one of these (ISO codes as pypowsybl
         reports them, e.g. ``["FR"]``); a substation without a country is then dropped. ``None`` = no
-        country filter. The border reduction keeps these same countries as its home area
-        (:meth:`~tensio.process.process.TensioProcess.build_from_files`).
+        country filter. On a network reduced to its border (:func:`tensio.reduction.reduce_to_border`),
+        give the same countries here so the foreign neighbourhood is simulated but not monitored.
     :param exclude_voltage_level_id_regex: Drop the voltage levels whose id matches this regular expression
         (:func:`re.match`, i.e. anchored at the start), e.g. ``"^[.Z0-9]"``. ``None`` = no id filter.
     :param exclude_branches_near_fictitious_injection: Split off, as excluded, the branches touching a

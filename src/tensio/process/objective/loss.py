@@ -24,18 +24,18 @@ The reverse-mode seeds ``dL/dy`` are the cotangents pypowsybl ``run_adjoint`` co
 """
 from __future__ import annotations
 
+import copy
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pandas as pd
 import pypowsybl.network as pn
-from omegaconf import DictConfig
 
 from .jit_padding import as_scalar, pad1d, target_len
-from .selection import SELECTION_KEYS, select_monitored_elements
+from .selection import select_monitored_elements
 from .simulation import run_simulation
 
 logger = logging.getLogger("tensio")
@@ -96,6 +96,11 @@ def loss_section(cfg: Mapping | None) -> Mapping:
     return section or {}
 
 
+def _empty_like(table) -> pd.DataFrame | None:
+    """No excluded element, for a selection given as a table; ``None`` (resolved by ``bound``) otherwise."""
+    return table.iloc[:0] if isinstance(table, pd.DataFrame) else None
+
+
 class Loss:
     """The objective after an AC load flow, over the monitored elements: lines, 2WTs and buses of the
     optimised voltage levels.
@@ -108,9 +113,9 @@ class Loss:
 
     def __init__(
         self,
-        lines_to_optimize: pd.DataFrame,
-        twt_to_optimize: pd.DataFrame,
-        bus_to_optimize: pd.DataFrame,
+        lines_to_optimize: pd.DataFrame | Sequence[str] | None = None,
+        twt_to_optimize: pd.DataFrame | Sequence[str] | None = None,
+        bus_to_optimize: pd.DataFrame | Sequence[str] | None = None,
         epsilon_i: float = 0.05,
         epsilon_v: float = 0.05,
         lambda_i: float = 1.0,
@@ -118,50 +123,110 @@ class Loss:
         lambda_j: float = 1.0,
         lines_excluded: pd.DataFrame | None = None,
         twt_excluded: pd.DataFrame | None = None,
+        *,
+        min_nominal_v: float = 0.0,
+        countries: Sequence[str] | None = None,
+        exclude_voltage_level_id_regex: str | None = None,
+        exclude_branches_near_fictitious_injection: bool = True,
+        fictitious_p0_threshold: float = 10.0,
+        fictitious_q0_threshold: float = 10.0,
     ):
+        """
+        :param lines_to_optimize: The lines the score optimises. ``None`` = every line of the network
+            (:func:`~.selection.select_monitored_elements` with its defaults); or a list of line ids; or the
+            table itself, indexed by line id with ``permanent_limit_1`` / ``permanent_limit_2``.
+        :param twt_to_optimize: The same for the two-winding transformers.
+        :param bus_to_optimize: The same for the buses (bus-view ids); as a table, indexed by bus id with
+            ``low_voltage_limit`` / ``high_voltage_limit``.
+        :param epsilon_i: Dead-band of the current term, as a fraction of the permanent limit.
+        :param epsilon_v: Dead-band of the voltage term, as a fraction of the voltage range.
+        :param lambda_i: Weight of the current overloads.
+        :param lambda_v: Weight of the voltage dead-band.
+        :param lambda_j: Weight of the Joule losses.
+        :param lines_excluded: Lines monitored but NOT optimised: reported by
+            :mod:`tensio.process.objective.metrics`, absent from every score term and from the
+            sensitivity factor matrix. ``None`` = the ones the default selection splits off when
+            *lines_to_optimize* is ``None``, nothing otherwise.
+        :param twt_excluded: The same for the two-winding transformers.
+        :param min_nominal_v: Filter of the selections left to ``None``: keep the voltage levels whose
+            nominal voltage (kV) exceeds this. 0 = all.
+        :param countries: Filter: keep only the substations of these countries (ISO codes as pypowsybl
+            reports them, e.g. ``["FR"]``). ``None`` = all.
+        :param exclude_voltage_level_id_regex: Filter: drop the voltage levels whose id matches this regular
+            expression, e.g. an operator's naming convention for equivalent nodes. ``None`` = none.
+        :param exclude_branches_near_fictitious_injection: Keep out of the score, but still report (the
+            ``*_excluded`` tables), a REAL branch whose end voltage level carries a large fictitious
+            injection: the current it carries was invented by a network reduction.
+        :param fictitious_p0_threshold: MW of fictitious injection above which a voltage level counts.
+        :param fictitious_q0_threshold: MVar, likewise (either one is enough).
+
+        The filters (:func:`~.selection.select_monitored_elements`) only narrow what ``None`` means; an
+        explicit list or table is taken as given. They are fixed once the loss is tied to a network, so
+        they live in :attr:`selection`, apart from the weights a run may still change.
+
+        Anything but tables makes a loss that is not tied to a network yet: :meth:`bound` resolves
+        ``None`` and id lists on a network, which :meth:`TensioProblem.create
+        <tensio.problem.TensioProblem.create>` does.
+        """
         self.lines_to_optimize = lines_to_optimize
         self.twt_to_optimize = twt_to_optimize
         self.bus_to_optimize = bus_to_optimize
-        # Monitored but NOT optimised: reported by tensio.process.objective.metrics, and absent from
-        # every score term and from the sensitivity factor matrix. Default empty = nothing excluded.
-        _empty = lines_to_optimize.iloc[:0]
-        self.lines_excluded = _empty if lines_excluded is None else lines_excluded
-        self.twt_excluded = twt_to_optimize.iloc[:0] if twt_excluded is None else twt_excluded
+        self.lines_excluded = _empty_like(lines_to_optimize) if lines_excluded is None else lines_excluded
+        self.twt_excluded = _empty_like(twt_to_optimize) if twt_excluded is None else twt_excluded
         self.epsilon_i = epsilon_i
         self.epsilon_v = epsilon_v
         self.lambda_i = lambda_i
         self.lambda_v = lambda_v
         self.lambda_j = lambda_j
+        #: The filters of the selections left to ``None``, read once by :meth:`bound`.
+        self.selection = {
+            "min_nominal_v": min_nominal_v, "countries": countries,
+            "exclude_voltage_level_id_regex": exclude_voltage_level_id_regex,
+            "exclude_branches_near_fictitious_injection": exclude_branches_near_fictitious_injection,
+            "fictitious_p0_threshold": fictitious_p0_threshold, "fictitious_q0_threshold": fictitious_q0_threshold,
+        }
 
     @classmethod
-    def build(cls, network: pn.Network, cfg: DictConfig) -> "Loss":
-        """Build from a network (to identify monitored elements) and a config.
+    def build(cls, network: pn.Network, cfg: Mapping) -> Loss:
+        """The config form: a loss made of the keyword arguments in *cfg* (selection filters and weights),
+        tied to *network*."""
+        return cls(**cfg).bound(network)
 
-        ``cfg.min_nominal_v`` (kV, default 200) sets the minimum nominal voltage a voltage level must
-        exceed to be optimised; it selects the monitored elements and is not an Loss field,
-        so it is popped out before the remaining weights/deadbands are forwarded to ``__init__``.
+    def bound(self, network: pn.Network) -> "Loss":
+        """A copy of this loss tied to *network*: every ``None`` selection becomes all the network's
+        elements of that kind (those its filters keep), every id list the table of those elements. Tables pass through, and this
+        loss is left as it is, so one can be bound to several networks.
 
-        ``cfg.countries`` and ``cfg.exclude_voltage_level_id_regex`` (default None = no filter) are the
-        operator-specific selection filters, e.g. ``[FR]`` and ``"^[.Z0-9]"``; ``countries``
-        is also the home area of the optional border reduction.
-
-        ``cfg.exclude_branches_near_fictitious_injection`` (default True) likewise only steers the
-        selection. Note what it is NOT: the branch itself is a real one (a *fictitious* branch is already
-        dropped, separately, by the ``~fictitious`` filter). This keeps out a REAL branch whose end
-        voltage level carries a large fictitious INJECTION — above ``cfg.fictitious_p0_threshold`` MW or
-        ``cfg.fictitious_q0_threshold`` MVar — because the current such a branch carries was invented by
-        the border reduction. Those branches stay reported, flagged ``excluded``.
-
-        Every selection-only key MUST be in :data:`~.selection.SELECTION_KEYS`: whatever remains is forwarded
-        to ``__init__`` as a keyword, so a selection-only key left in would raise TypeError.
+        :raises KeyError: If a listed id is not a connected, non-fictitious element of *network*.
         """
-        params = {**cfg}  # plain-dict copy of the (Dict)Config so we can pop the selection-only keys
-        selection = {key: params.pop(key) for key in SELECTION_KEYS if key in params}
-        monitored = select_monitored_elements(network, **selection)
-        return cls(
-            lines_to_optimize=monitored.lines, twt_to_optimize=monitored.twt, bus_to_optimize=monitored.buses,
-            lines_excluded=monitored.lines_excluded, twt_excluded=monitored.twt_excluded, **params
-        )
+        names = ("lines_to_optimize", "twt_to_optimize", "bus_to_optimize")
+        given = {name: getattr(self, name) for name in names}
+        bound = copy.copy(self)
+        if any(value is None for value in given.values()):
+            default = select_monitored_elements(network, **getattr(self, "selection", {}))
+            defaults = dict(zip(names, (default.lines, default.twt, default.buses)))
+        if any(value is not None and not isinstance(value, pd.DataFrame) for value in given.values()):
+            # What an explicit id may name: everything, the branches the default selection splits off included.
+            every = select_monitored_elements(network, exclude_branches_near_fictitious_injection=False)
+            everything = dict(zip(names, (every.lines, every.twt, every.buses)))
+        for name, value in given.items():
+            if value is None:
+                table = defaults[name]
+            elif isinstance(value, pd.DataFrame):
+                table = value
+            else:
+                ids = [value] if isinstance(value, str) else list(value)
+                unknown = [i for i in ids if i not in everything[name].index]
+                if unknown:
+                    raise KeyError(f"{name}: {unknown} not among the connected, non-fictitious elements of the network")
+                table = everything[name].loc[ids]
+            setattr(bound, name, table)
+        for name, kept, split_off in (("lines_excluded", "lines_to_optimize", "lines_excluded"),
+                                      ("twt_excluded", "twt_to_optimize", "twt_excluded")):
+            if getattr(self, name) is None:
+                setattr(bound, name, getattr(default, split_off) if given[kept] is None
+                        else getattr(bound, kept).iloc[:0])
+        return bound
 
     def __call__(
         self,
@@ -230,6 +295,9 @@ class Loss:
 
         A monitored bus the decision left with nothing connected (its lines all opened) is no longer a bus of
         the network: it reads NaN, like a bus cut off from the main component, so the score leaves it out."""
+        if not isinstance(self.bus_to_optimize, pd.DataFrame):
+            raise RuntimeError("This Loss is not tied to a network yet: use loss.bound(network), "
+                               "or pass it to TensioProblem.create(network, loss=...)")
         attributes = ["i1", "i2", "p1", "p2"]
         v = network.get_buses(attributes=["v_mag"]).v_mag.reindex(self.bus_to_optimize.index).to_numpy()
         lines = network.get_lines(attributes=attributes).loc[self.lines_to_optimize.index]
