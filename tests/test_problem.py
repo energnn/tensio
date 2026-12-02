@@ -4,6 +4,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
+import copy
 import os
 
 import jax.numpy as jnp
@@ -41,7 +42,8 @@ _SHUNTS_PATH = os.path.join(_TESTS_DIR, "data", "config", "controllable_shunts.c
 _SECONDARY_VOLTAGE_CONTROL_PATH = os.path.join(_TESTS_DIR, "data", "config", "secondary_voltage_control_zones.csv")
 
 _DECISION_HYPER_EDGE_SETS = frozenset(
-    {"controllable_shunts", "controllable_lines", "controllable_secondary_voltage_control_zones"}
+    {"controllable_shunts", "controllable_lines", "controllable_secondary_voltage_control_zones",
+     "controllable_generators"}
 )
 
 
@@ -295,11 +297,16 @@ def _assert_score_and_gradient(problem: TensioProblem) -> None:
 
 
 def test_create_from_network_only():
-    """A bare network: every online line, every linear shunt and the zones the network carries are levers."""
+    """A bare network: every online line, every linear shunt, the zones the network carries and the
+    voltage-regulating generators no zone drives are levers."""
     network = pn.load(_NETWORK_PATH)
     lines = network.get_lines(attributes=["connected1", "connected2"])
     n_zones = len(network.get_extensions("secondaryVoltageControl", "zones"))
     assert n_zones > 0
+    regulating = network.get_generators(attributes=["voltage_regulator_on"])["voltage_regulator_on"]
+    units = network.get_extensions("secondaryVoltageControl", "units")
+    n_generators = int((regulating & ~regulating.index.isin(units.index[units["participate"]])).sum())
+    assert 0 < n_generators < int(regulating.sum())
 
     problem = TensioProblem.create(network)
 
@@ -307,6 +314,7 @@ def test_create_from_network_only():
         "shunts": len(network.get_shunt_compensators()),
         "lines": int((lines["connected1"] & lines["connected2"]).sum()),
         "svc": n_zones,
+        "generators": n_generators,
     }
     _assert_score_and_gradient(problem)
 
@@ -330,7 +338,8 @@ def test_create_with_id_lists_and_partial_cfg():
     shunts = pd.read_csv(_SHUNTS_PATH, sep=";")["shunt_id"].tolist()
     problem = TensioProblem.create(
         pn.load(_NETWORK_PATH),
-        levers=Levers(shunts, lines, ["ZONE_HT"], delta_lines_factor=0.5, shunts_beta=2.0, svc_zones_beta=3.0),
+        levers=Levers(shunts, lines, ["ZONE_HT"], ["B10-G", "B12-G", "B1-G"], delta_lines_factor=0.5,
+                      shunts_beta=2.0, svc_zones_beta=3.0, delta_generators_factor=0.1, generators_beta=4.0),
         loss=Loss(lambda_j=0.01),
     )
     assert problem.process.controllable_lines.delta_lines_factor == 0.5
@@ -339,6 +348,10 @@ def test_create_with_id_lists_and_partial_cfg():
     assert list(problem.process.controllable_shunts.df.index) == shunts
     assert set(problem.process.controllable_lines.df.index) <= set(lines)
     assert list(problem.process.controllable_secondary_voltage_control_zones.df.index) == ["ZONE_HT"]
+    # B1-G participates in ZONE_HT, which sets its setpoint: it is not a lever of its own.
+    assert list(problem.process.controllable_generators.df.index) == ["B10-G", "B12-G"]
+    assert problem.process.controllable_generators.delta_generators_factor == 0.1
+    assert problem.process.controllable_generators.beta == 4.0
     assert problem.process.loss.lambda_j == 0.01
     _assert_score_and_gradient(problem)
 
@@ -348,9 +361,9 @@ def test_create_without_any_lever():
     problem = TensioProblem.create(
         pn.load(_NETWORK_PATH),
         levers=Levers(controllable_shunts=False, controllable_lines=False,
-                      controllable_secondary_voltage_control_zones=False),
+                      controllable_secondary_voltage_control_zones=False, controllable_generators=False),
     )
-    assert _n_levers(problem) == {"shunts": 0, "lines": 0, "svc": 0}
+    assert _n_levers(problem) == {"shunts": 0, "lines": 0, "svc": 0, "generators": 0}
     decision, _ = problem.get_zero_decision()
     assert np.isfinite(problem.get_score(decision=decision)[0])
 
@@ -360,6 +373,30 @@ def test_create_on_network_without_secondary_voltage_control():
     problem = TensioProblem.create(pn.create_ieee14())
     assert _n_levers(problem)["svc"] == 0
     _assert_score_and_gradient(problem)
+
+
+def test_generator_setpoint_gradient_matches_finite_difference():
+    """d(score)/d(target_v) of the generators vs central differences of the real score, on a network without
+    secondary voltage control and without distributed slack error to speak of (lambda_j=0: the voltage and
+    current terms only), for the generators that weigh on the score."""
+    network = pn.load(_NETWORK_PATH.replace("ieee118.xiidm", "ieee118_violated.xiidm"))
+    network.remove_extensions("secondaryVoltageControl", network.id)
+    problem = TensioProblem.create(network, levers=Levers(False, False, False), loss=Loss(lambda_j=0.0))
+    key, zero = "controllable_generators", problem.get_zero_decision()[0]
+    gradient, info = problem.get_gradient(decision=zero)
+    assert not info["compute_gradient"].get("retreat"), info
+    gradient = np.asarray(gradient.hyper_edge_sets[key].feature_array)[:, 0]
+
+    strongest = np.argsort(-np.abs(gradient))[:5]
+    for i in strongest:
+        scores = []
+        for sign in (1, -1):
+            decision = copy.deepcopy(zero)
+            delta = np.zeros_like(np.asarray(decision.hyper_edge_sets[key].feature_array))
+            delta[i, 0] = sign * 0.05
+            decision.hyper_edge_sets[key].feature_array = delta
+            scores.append(problem.get_score(decision=decision)[0])
+        assert gradient[i] == pytest.approx((scores[0] - scores[1]) / 0.1, rel=0.02)
 
 
 # ---------------------------------------------------------------------------

@@ -22,6 +22,8 @@ logger = logging.getLogger("tensio")
 LINES_ID_COLUMN = "line_id"
 SHUNTS_ID_COLUMN = "shunt_id"
 ZONES_ID_COLUMN = ZONE_COLUMN
+#: The identifier column of a table of controllable generators.
+GENERATORS_ID_COLUMN = "generator_id"
 
 
 class NetworkPreparationError(Exception):
@@ -95,6 +97,15 @@ def existing_zones(network: pn.Network) -> pd.DataFrame:
         return network.get_extensions("secondaryVoltageControl", "zones")
     except Exception:  # noqa: BLE001 - no secondaryVoltageControl extension on this network
         return pd.DataFrame({"target_v": pd.Series(dtype=float), "bus_ids": pd.Series(dtype=str)}).rename_axis("name")
+
+
+def secondary_voltage_control_units(network: pn.Network) -> pd.DataFrame:
+    """The units of the secondary voltage control zones *network* carries (``participate``, ``zone_name``),
+    an empty table when it has no such extension."""
+    try:
+        return network.get_extensions("secondaryVoltageControl", "units")
+    except Exception:  # noqa: BLE001 - no secondaryVoltageControl extension on this network
+        return pd.DataFrame({"participate": pd.Series(dtype=bool), "zone_name": pd.Series(dtype=str)}).rename_axis("unit_id")
 
 
 def prepare_network(

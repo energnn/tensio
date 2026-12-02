@@ -13,7 +13,13 @@ from energnn.graph import Graph
 
 from ..conversion import TENSIO_INPUT_CONVERTER
 from .objective.gradient import decision_gradient, retreat_gradient
-from .objective.levers import ControllableLines, ControllableSecondaryVoltageControlZones, ControllableShunts, Levers
+from .objective.levers import (
+    ControllableGenerators,
+    ControllableLines,
+    ControllableSecondaryVoltageControlZones,
+    ControllableShunts,
+    Levers,
+)
 from .objective.loss import Loss, loss_section
 from .objective.metrics import count_violations
 from .objective.score import decision_score, ensure_solved, inject_decision
@@ -22,8 +28,9 @@ from .objective.score import decision_score, ensure_solved, inject_decision
 class TensioProcess:
     """Orchestrates the tertiary voltage control optimization loop.
 
-    Ties together the network, the objective function, and the three families of
-    controllable elements (shunt compensators, lines, secondary voltage control zones).  Exposes two
+    Ties together the network, the objective function, and the four families of
+    controllable elements (shunt compensators, lines, secondary voltage control zones, generator voltage
+    setpoints).  Exposes two
     core operations:
 
     * **score evaluation** – inject a decision into the network, run an AC
@@ -75,6 +82,10 @@ class TensioProcess:
     def controllable_secondary_voltage_control_zones(self) -> ControllableSecondaryVoltageControlZones:
         return self.levers.controllable_secondary_voltage_control_zones
 
+    @property
+    def controllable_generators(self) -> ControllableGenerators:
+        return self.levers.controllable_generators
+
     @classmethod
     def build(cls, *, network: pn.Network, levers: Levers | None = None, loss: Loss | None = None) -> "TensioProcess":
         """Build a TensioProcess from an in-memory network. Only *network* is required.
@@ -87,7 +98,8 @@ class TensioProcess:
             network: The pypowsybl network.
             levers:  What a decision acts on, e.g. ``Levers(controllable_lines=[...],
                      delta_lines_factor=0.05)``. ``None`` = ``Levers()``: every line, every linear shunt
-                     compensator and every secondary voltage control zone the network carries.
+                     compensator, every secondary voltage control zone the network carries and every
+                     voltage-regulating generator no zone drives.
             loss:    The cost function, e.g. ``Loss(lambda_j=0.01, countries=["FR"])``. ``None`` =
                      ``Loss()``: every line, two-winding transformer and bus of the network.
 
@@ -109,6 +121,7 @@ class TensioProcess:
         lines_path: str | None = None,
         shunts_path: str | None = None,
         secondary_voltage_control_path: str | None = None,
+        generators_path: str | None = None,
         cfg: Mapping | None = None,
     ) -> "TensioProcess":
         """Build a TensioProcess from on-disk files: :meth:`build` on the loaded network, with the levers
@@ -119,10 +132,11 @@ class TensioProcess:
             lines_path:     CSV (semicolon-separated) listing the controllable lines.
             shunts_path:    CSV (semicolon-separated) listing the controllable shunts.
             secondary_voltage_control_path: CSV (semicolon-separated) listing the secondary voltage control zones.
+            generators_path: CSV (semicolon-separated) listing the controllable generators (``generator_id``).
             cfg:          Optional mapping (a plain ``dict``, an OmegaConf config, ...) with any of the
                           sections ``controllable_shunts``, ``controllable_lines``,
-                          ``controllable_secondary_voltage_control_zones`` (:meth:`Levers.from_config`)
-                          and ``loss`` (keyword arguments of :class:`Loss`: selection filters and
+                          ``controllable_secondary_voltage_control_zones``, ``controllable_generators``
+                          (:meth:`Levers.from_config`) and ``loss`` (keyword arguments of :class:`Loss`: selection filters and
                           weights). A missing section or key takes its default.
 
         A path left to ``None`` takes the family's default (every element the network has, :class:`Levers`).
@@ -138,6 +152,7 @@ class TensioProcess:
             controllable_shunts=read(shunts_path),
             controllable_lines=read(lines_path),
             controllable_secondary_voltage_control_zones=read(secondary_voltage_control_path),
+            controllable_generators=read(generators_path),
         )
         return cls.build(network=pn.load(network_path), levers=levers, loss=Loss(**loss_section(cfg)))
 
@@ -149,6 +164,7 @@ class TensioProcess:
                 controllable_shunts=self.controllable_shunts.df,
                 controllable_lines=self.controllable_lines.df,
                 controllable_zones=self.controllable_secondary_voltage_control_zones.df,
+                controllable_generators=self.controllable_generators.df,
             )
         finally:
             # The converter switches the network to per-unit mode for the extraction; the

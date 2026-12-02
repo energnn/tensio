@@ -8,6 +8,7 @@
 their score and its gradient)."""
 from .objective.levers import (
     FAMILIES,
+    ControllableGenerators,
     ControllableLines,
     ControllableSecondaryVoltageControlZones,
     ControllableShunts,
@@ -17,4 +18,4 @@ from .objective.loss import Loss
 from .process import TensioProcess
 
 __all__ = ["TensioProcess", "ControllableShunts", "ControllableLines", "ControllableSecondaryVoltageControlZones", "Loss",
-           "FAMILIES", "Levers"]
+           "ControllableGenerators", "FAMILIES", "Levers"]
