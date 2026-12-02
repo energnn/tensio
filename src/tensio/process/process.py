@@ -96,9 +96,8 @@ class TensioProcess:
 
         Args:
             network: The pypowsybl network.
-            levers:  What a decision acts on, e.g. ``Levers(controllable_lines=[...],
-                     delta_lines_factor=0.05)``. ``None`` = ``Levers()``: every line, every linear shunt
-                     compensator, every secondary voltage control zone the network carries and every
+            levers:  What a decision acts on, e.g. ``Levers(controllable_shunts=[...],
+                     delta_shunt_factor=0.5)``. ``None`` = ``Levers()``: every linear shunt compensator, every secondary voltage control zone the network carries and every
                      voltage-regulating generator no zone drives.
             loss:    The cost function, e.g. ``Loss(lambda_j=0.01, countries=["FR"])``. ``None`` =
                      ``Loss()``: every line, two-winding transformer and bus of the network.
@@ -129,7 +128,8 @@ class TensioProcess:
 
         Args:
             network_path: Path to the network file (any format supported by pypowsybl).
-            lines_path:     CSV (semicolon-separated) listing the controllable lines.
+            lines_path:     CSV (semicolon-separated) listing the controllable lines (experimental, see
+                            :class:`Levers`).
             shunts_path:    CSV (semicolon-separated) listing the controllable shunts.
             secondary_voltage_control_path: CSV (semicolon-separated) listing the secondary voltage control zones.
             generators_path: CSV (semicolon-separated) listing the controllable generators (``generator_id``).
@@ -139,18 +139,19 @@ class TensioProcess:
                           (:meth:`Levers.from_config`) and ``loss`` (keyword arguments of :class:`Loss`: selection filters and
                           weights). A missing section or key takes its default.
 
-        A path left to ``None`` takes the family's default (every element the network has, :class:`Levers`).
+        A path left to ``None`` takes the family's default (:class:`Levers`: every element the network has,
+        and no line).
 
         Returns:
             A fully initialised :class:`TensioProcess`.
         """
-        def read(path: str | None) -> "pd.DataFrame | bool":
-            return True if path is None else pd.read_csv(path, sep=";")
+        def read(path: str | None, default: bool = True) -> "pd.DataFrame | bool":
+            return default if path is None else pd.read_csv(path, sep=";")
 
         levers = Levers.from_config(
             cfg,
             controllable_shunts=read(shunts_path),
-            controllable_lines=read(lines_path),
+            controllable_lines=read(lines_path, default=False),
             controllable_secondary_voltage_control_zones=read(secondary_voltage_control_path),
             controllable_generators=read(generators_path),
         )

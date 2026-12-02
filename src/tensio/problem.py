@@ -83,7 +83,7 @@ class TensioProblem(TensioGraphs, Problem):
     def create(cls, network: pn.Network, *, levers: Levers | None = None, loss: Loss | None = None) -> "TensioProblem":
         """Build a :class:`TensioProblem` from a pypowsybl network; everything else is optional.
 
-        ``TensioProblem.create(network)`` opens every line, every linear shunt compensator, every
+        ``TensioProblem.create(network)`` opens every linear shunt compensator, every
         secondary voltage control zone the network carries and the voltage setpoint of every regulating
         generator no zone drives to the tertiary control, and optimises every
         line, two-winding transformer and bus with the default cost function. The network is prepared
@@ -93,8 +93,8 @@ class TensioProblem(TensioGraphs, Problem):
         (:func:`tensio.reduction.reduce_around`).
 
         :param network: The pypowsybl network.
-        :param levers: What a decision acts on, e.g. ``Levers(controllable_lines=[...],
-            delta_lines_factor=0.05)``: which shunts, lines, zones and generators, and how a decision moves them
+        :param levers: What a decision acts on, e.g. ``Levers(controllable_shunts=[...],
+            delta_shunt_factor=0.5)``: which shunts, zones and generators, and how a decision moves them
             (:class:`~tensio.process.Levers`). ``None`` = ``Levers()``.
         :param loss: The cost function, e.g. ``Loss(lambda_j=0.01, countries=["FR"])``: which lines,
             transformers and buses it optimises, and its weights (:class:`~tensio.process.Loss`).
@@ -121,10 +121,11 @@ class TensioProblem(TensioGraphs, Problem):
     ) -> "TensioProblem":
         """Build a :class:`TensioProblem` from raw grid files (:meth:`create` on the loaded files).
 
-        A CSV path left to ``None`` takes the family's default (every element the network has).
+        A CSV path left to ``None`` takes the family's default (every element the network has, and no line).
 
         :param network_path: Path to the network file (.xiidm).
-        :param lines_path: Path to the *mise-hors-usage* CSV configuration file.
+        :param lines_path: Path to the *mise-hors-usage* CSV configuration file (lines: experimental, see
+            :class:`~tensio.process.Levers`).
         :param secondary_voltage_control_path: Path to the secondary voltage control zones CSV configuration file.
         :param shunts_path: Path to the shunt compensator CSV configuration file.
         :param generators_path: Path to the CSV listing the generators whose voltage setpoint is controllable
