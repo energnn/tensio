@@ -28,6 +28,9 @@ class _BinaryLevers:
     df: pd.DataFrame
     beta: float
     alpha_reg: float
+    #: Size of the step the gradient looks ahead to tell the levers about to switch
+    #: (:func:`tensio.process.objective.gradient.decision_gradient`); 0 turns the look-ahead off.
+    lookahead: float = 0.0
 
     def baseline_logit(self) -> np.ndarray:
         raise NotImplementedError

@@ -49,7 +49,8 @@ def _lever_table(selection: LeverSelection, id_column: str) -> pd.DataFrame:
 
 class Levers:
     """The levers a decision acts on, all families together: shunt compensators and lines (on/off),
-    secondary voltage control zones (continuous target voltage) and generators (continuous voltage setpoint).
+    secondary voltage control zones (continuous target voltage) and generators (continuous voltage setpoint,
+    within the voltage limits).
 
     ``Levers()`` opens every line, every linear shunt compensator, every secondary voltage control zone
     the network carries and every voltage-regulating generator no zone drives, with the default relaxation. Each family takes ``True`` (all, the default),
@@ -81,15 +82,21 @@ class Levers:
     :param delta_shunt_factor: Logit per unit of decision; a shunt is on when its logit is positive.
     :param shunts_beta: Weight of the shunts' relaxed (straight-through sigmoid) gradient.
     :param shunts_alpha_reg: Weight of the prior pulling a shunt's logit toward 0.
+    :param shunts_lookahead: Step the gradient looks ahead to check the shunts about to switch, to set to the
+        descent's learning rate; 0 (the default) turns the check off
+        (:func:`~tensio.process.objective.gradient.decision_gradient`).
     :param init_lines_factor: A line's logit at a zero decision (positive = connected).
     :param delta_lines_factor: Logit per unit of decision; a line is connected when its logit is positive.
     :param lines_beta: Weight of the lines' relaxed gradient.
     :param lines_alpha_reg: Weight of the prior pulling a line's logit toward 0.
+    :param lines_lookahead: Same as ``shunts_lookahead``, for the lines.
     :param init_svc_zones_factor: Factor on a zone's target voltage at a zero decision.
     :param delta_svc_zones_factor: kV of target voltage per unit of decision (0 freezes the family).
     :param svc_zones_beta: Weight of the zones' gradient.
     :param init_generators_factor: Factor on a generator's voltage setpoint at a zero decision.
-    :param delta_generators_factor: kV of voltage setpoint per unit of decision (0 freezes the family).
+    :param delta_generators_factor: Voltage setpoint per unit of decision, in per-unit of the nominal voltage
+        (0.01: one unit of decision moves a setpoint by 1 %; 0 freezes the family). The setpoint stays within
+        the voltage limits of the regulated bus.
     :param generators_beta: Weight of the generators' gradient.
     """
 
@@ -104,15 +111,17 @@ class Levers:
         delta_shunt_factor: float = 1.0,
         shunts_beta: float = 1.0,
         shunts_alpha_reg: float = 0.3,
+        shunts_lookahead: float = 0.0,
         init_lines_factor: float = 1.0,
         delta_lines_factor: float = 1.0,
         lines_beta: float = 1.0,
         lines_alpha_reg: float = 0.3,
+        lines_lookahead: float = 0.0,
         init_svc_zones_factor: float = 1.0,
         delta_svc_zones_factor: float = 1.0,
         svc_zones_beta: float = 1.0,
         init_generators_factor: float = 1.0,
-        delta_generators_factor: float = 1.0,
+        delta_generators_factor: float = 0.01,
         generators_beta: float = 1.0,
     ):
         self.controllable_shunts = controllable_shunts
@@ -122,9 +131,11 @@ class Levers:
         #: Each family's constructor keywords, by family key, until the families are built.
         self._parameters: dict[str, dict] = {
             ControllableShunts.key: {"init_shunt_factor": init_shunt_factor, "delta_shunt_factor": delta_shunt_factor,
-                                         "beta": shunts_beta, "alpha_reg": shunts_alpha_reg},
+                                         "beta": shunts_beta, "alpha_reg": shunts_alpha_reg,
+                                         "lookahead": shunts_lookahead},
             ControllableLines.key: {"init_lines_factor": init_lines_factor, "delta_lines_factor": delta_lines_factor,
-                                        "beta": lines_beta, "alpha_reg": lines_alpha_reg},
+                                        "beta": lines_beta, "alpha_reg": lines_alpha_reg,
+                                        "lookahead": lines_lookahead},
             ControllableSecondaryVoltageControlZones.key: {
                 "init_svc_zones_factor": init_svc_zones_factor, "delta_svc_zones_factor": delta_svc_zones_factor,
                 "beta": svc_zones_beta},

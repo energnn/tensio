@@ -368,6 +368,64 @@ def test_create_without_any_lever():
     assert np.isfinite(problem.get_score(decision=decision)[0])
 
 
+def test_zero_decision_survives_an_in_place_descent():
+    """A descent updates its decision in place: the problem's zero decision must stay zero, and injecting it
+    again must give back the initial score."""
+    problem = TensioProblem.create(pn.create_ieee14())
+    decision, _ = problem.get_zero_decision()
+    initial, _ = problem.get_score(decision=decision)
+    for _ in range(3):
+        gradient, _ = problem.get_gradient(decision=decision)
+        decision.feature_flat_array -= gradient.feature_flat_array
+    assert problem.get_score(decision=decision)[0] != pytest.approx(initial)
+
+    zero, _ = problem.get_zero_decision()
+    assert not np.asarray(zero.feature_flat_array).any()
+    assert problem.get_score(decision=zero)[0] == pytest.approx(initial, rel=1e-9)
+
+
+def _line_gradient(problem: TensioProblem, line_id: str, delta: float) -> float:
+    """The gradient of *line_id*'s lever, its delta set to *delta* on the zero decision."""
+    lines = problem.process.controllable_lines
+    i = lines.df.index.get_loc(line_id)
+    decision, _ = problem.get_zero_decision()
+    values = np.asarray(decision.hyper_edge_sets[lines.key].feature_array).copy()
+    values[i, 0] = delta
+    decision.hyper_edge_sets[lines.key].feature_array = values
+    gradient, info = problem.get_gradient(decision=decision)
+    assert not info["compute_gradient"].get("retreat"), info
+    return float(np.asarray(gradient.hyper_edge_sets[lines.key].feature_array)[i, 0])
+
+
+def test_look_ahead_holds_back_a_switch_that_does_not_pay():
+    """Opening L4-5-1 raises the score, though its local slope says it lowers it: one step from the switch,
+    the plain gradient pushes the line across, the look-ahead one pushes it back. Away from any switch the
+    look-ahead changes nothing."""
+    line, near, levers = "L4-5-1", -0.99, {"controllable_shunts": False, "controllable_generators": False}
+    plain = TensioProblem.create(pn.load(_NETWORK_PATH), levers=Levers(**levers))
+    ahead = TensioProblem.create(pn.load(_NETWORK_PATH), levers=Levers(**levers, lines_lookahead=1.0))
+    assert ahead.process.controllable_lines.lookahead == 1.0
+
+    lines = plain.process.controllable_lines
+    zero, _ = plain.get_zero_decision()
+    opened = copy.deepcopy(zero)
+    values = np.asarray(opened.hyper_edge_sets[lines.key].feature_array).copy()
+    values[lines.df.index.get_loc(line), 0] = -2.0
+    opened.hyper_edge_sets[lines.key].feature_array = values
+    assert plain.get_score(decision=opened)[0] > plain.get_score(decision=zero)[0] + 1.0
+
+    assert _line_gradient(plain, line, near) > 0.0  # a descent step lowers the logit: the line opens
+    assert _line_gradient(ahead, line, near) < 0.0  # the trial state scored worse: back from the switch
+
+    far_plain, _ = plain.get_gradient(decision=zero)
+    far_ahead, _ = ahead.get_gradient(decision=zero)
+    np.testing.assert_allclose(far_ahead.feature_flat_array, far_plain.feature_flat_array, rtol=1e-9)
+
+    # The trial left the network at another decision: scoring the current one still gives its own score.
+    ahead.get_gradient(decision=opened)
+    assert ahead.get_score(decision=zero)[0] == pytest.approx(plain.get_score(decision=zero)[0], rel=1e-9)
+
+
 def test_create_on_network_without_secondary_voltage_control():
     """A network carrying no secondary voltage control extension gets no zone lever."""
     problem = TensioProblem.create(pn.create_ieee14())
