@@ -7,7 +7,7 @@
 """Decision-space wrapping (pure JAX): the relaxation and the prior that sit on top of the physics so
 ``jax.grad`` turns a family's ``theta_bar = d(loss)/d(physical variable)`` into its ``d(score)/ddelta``.
 The binary families relax their on/off switch with a sigmoid (straight-through) plus the ``alpha_reg``
-prior; the continuous secondary voltage control one is linear. A family describes its own with ``relaxation(network)``."""
+prior; the continuous ones (secondary voltage control zones, generator voltage setpoints) are linear. A family describes its own with ``relaxation(network)``."""
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -45,7 +45,7 @@ def _linear_surrogate(delta, theta, z0, factor, beta):
 # max compiles once. (That, plus the split keeping the network out of the closure, is what stops the
 # host-RAM growth; un-jitted jax.grad in a loop also retains per-call artifacts.)
 binary_grad_delta = jax.jit(jax.grad(_binary_surrogate, argnums=0))  # d(score)/ddelta, binary lever family
-linear_grad_delta = jax.jit(jax.grad(_linear_surrogate, argnums=0))  # ... continuous secondary voltage control family
+linear_grad_delta = jax.jit(jax.grad(_linear_surrogate, argnums=0))  # ... continuous families
 
 
 def decision_space_gradient(spec: dict, delta: np.ndarray, theta: np.ndarray, pad_len: int | None) -> np.ndarray:
@@ -60,5 +60,7 @@ def decision_space_gradient(spec: dict, delta: np.ndarray, theta: np.ndarray, pa
         g = binary_grad_delta(delta_p, theta_p, z0_p, as_scalar(spec["factor"]), pad1d(spec["scale"], nl, 0.0),
                                as_scalar(spec["beta"]), as_scalar(spec["alpha"]))
     else:
+        if spec["scale"] is not None:  # the share of theta each lever gets (generators regulating one bus)
+            theta_p = pad1d(np.asarray(theta, dtype=float) * spec["scale"], nl, 0.0)
         g = linear_grad_delta(delta_p, theta_p, z0_p, as_scalar(spec["factor"]), as_scalar(spec["beta"]))
     return np.asarray(g)[:n_lev]

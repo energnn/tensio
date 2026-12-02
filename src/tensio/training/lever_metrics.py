@@ -4,12 +4,12 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-"""The lever metrics: per member, the statistics of each family's lever features (the secondary voltage control zones' per pilot
+"""The lever metrics: per member, the statistics of each family's lever features (the continuous families' per
 nominal voltage too) and the binary families' switching counts; across the batch, the statistics of those
 counts."""
 import numpy as np
 
-from ..process import FAMILIES, ControllableSecondaryVoltageControlZones
+from ..process import FAMILIES
 from .metrics import series_statistics
 
 
@@ -45,7 +45,7 @@ def _switch_counts(logit: np.ndarray, baseline_active: np.ndarray) -> dict[str, 
 def member_lever_metrics(values: dict) -> dict:
     """One member's lever metrics from its lever values (``TensioProcess.lever_metric_values``), nested so the
     batch flattens them to ``<family key>/<feature>/<stat>``: each feature's statistics over the member's
-    levers, the secondary voltage control zones' per pilot nominal voltage too, and the raw switching counts of the binary families
+    levers, the continuous families' per nominal voltage too, and the raw switching counts of the binary families
     (see :func:`aggregate_switching_counts`)."""
     metrics: dict = {}
     for family in FAMILIES:
@@ -58,13 +58,15 @@ def member_lever_metrics(values: dict) -> dict:
                 _switch_counts(features["logit"], family_values["baseline_active"]) if family_values is not None
                 else dict.fromkeys(SWITCH_COUNTS, 0.0))
 
-    secondary_voltage_control_values = values.get(ControllableSecondaryVoltageControlZones.key)
-    if secondary_voltage_control_values is not None and "nominal_v" in secondary_voltage_control_values:
-        features = _family_metric_features(secondary_voltage_control_values)
-        nominal_v = np.asarray(secondary_voltage_control_values["nominal_v"], dtype=float)
+    for family in FAMILIES:  # the continuous families, per nominal voltage
+        family_values = values.get(family.key)
+        if family_values is None or "nominal_v" not in family_values:
+            continue
+        features = _family_metric_features(family_values)
+        nominal_v = np.asarray(family_values["nominal_v"], dtype=float)
         for label_value in np.unique(nominal_v[np.isfinite(nominal_v)]):
             mask = nominal_v == label_value
-            metrics[ControllableSecondaryVoltageControlZones.key][f"nominal_v_{_nominal_voltage_metric_label(label_value)}"] = {
+            metrics[family.key][f"nominal_v_{_nominal_voltage_metric_label(label_value)}"] = {
                 feature: _member_feature_statistics(value[mask]) for feature, value in features.items()}
     return metrics
 

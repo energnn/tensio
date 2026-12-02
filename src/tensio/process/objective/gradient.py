@@ -18,9 +18,9 @@ The chain rule is split at the physics. The forward is an eager read of the raw 
 Only arrays ever enter jax — the network is never captured in a traced closure — so every jit compiles
 once and is reused across steps.
 
-:func:`decision_gradient` is the entry point, what ``TensioProcess.get_gradient`` runs: all three families
+:func:`decision_gradient` is the entry point, what ``TensioProcess.get_gradient`` runs: all the lever families
 for one problem from one warm load flow and ONE ``run_adjoint``, the decision-space wrap being the STE
-relaxation + ``alpha_reg`` prior for the binary families and a linear map for the continuous secondary voltage control one.
+relaxation + ``alpha_reg`` prior for the binary families and a linear map for the continuous ones (secondary voltage control zones, generator voltage setpoints).
 Changing the loss or the relaxation only means editing the JAX functions; autodiff does the rest.
 
 :func:`retreat_gradient` is the surrogate used when the load flow diverges and no real gradient exists.
@@ -49,8 +49,8 @@ from .simulation.adjoint import run_adjoint_fused
 
 logger = logging.getLogger("tensio")  # share the "tensio" logger like the rest of the package
 
-# Expected executables per process: with the dataset max it is 4 (loss, binary grad x shunts/lines, linear
-# grad). Past this, something is keying the cache that should not (a new scalar type, a caller without the
+# Expected executables per process: with the dataset max it is 5 (loss, binary grad x shunts/lines, linear
+# grad x zones/generators). Past this, something is keying the cache that should not (a new scalar type, a caller without the
 # dataset max cycling through networks of different sizes) -> warn, once.
 _COMPILE_BUDGET = 32
 _budget_warned = False
@@ -83,7 +83,7 @@ def decision_gradient(process, decision):
 
     Injects *decision* and solves ONE load flow (or reuses the one a preceding ``get_score`` ran at the
     same decision); ``ybar = dL/dy`` is computed once from it and a single ``run_adjoint`` — reusing that
-    warm ``networkCacheEnabled`` cache — contracts it for all three families. Raises when the load flow
+    warm ``networkCacheEnabled`` cache — contracts it for all the families. Raises when the load flow
     diverges: there is no operating point to linearise about.
     """
     if not ensure_solved(process, decision):

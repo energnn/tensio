@@ -12,7 +12,13 @@ import pandas as pd
 import pytest
 from omegaconf import DictConfig
 
-from tensio.process import ControllableLines, ControllableSecondaryVoltageControlZones, ControllableShunts, TensioProcess
+from tensio.process import (
+    ControllableGenerators,
+    ControllableLines,
+    ControllableSecondaryVoltageControlZones,
+    ControllableShunts,
+    TensioProcess,
+)
 
 _CFG = DictConfig(
     {
@@ -56,6 +62,9 @@ def _make_zero_decision(process: TensioProcess) -> SimpleNamespace:
             "controllable_lines": SimpleNamespace(feature_array=np.zeros((len(process.controllable_lines.df), 1))),
             "controllable_secondary_voltage_control_zones": SimpleNamespace(
                 feature_array=np.zeros((len(process.controllable_secondary_voltage_control_zones.df), 1))
+            ),
+            "controllable_generators": SimpleNamespace(
+                feature_array=np.zeros((len(process.controllable_generators.df), 1))
             ),
         }
     )
@@ -155,6 +164,7 @@ class TestExtractContext:
             "controllable_shunts",
             "controllable_lines",
             "controllable_secondary_voltage_control_zones",
+            "controllable_generators",
         ):
             assert key in ctx.hyper_edge_sets, f"hyper_edge_set manquant : {key}"
 
@@ -553,3 +563,51 @@ class TestControllableSecondaryVoltageControlZones:
                 assert not np.allclose(bus_voltage_states[i], bus_voltage_states[j]), (
                     f"secondary voltage control zones {i} and {j} produced identical bus voltage profiles"
                 )
+
+
+class TestControllableGenerators:
+    """Generator voltage setpoints: continuous, ``target_v = initial_target_v + delta_generators_factor·delta``."""
+
+    key = "controllable_generators"
+
+    def _target_v(self, process) -> np.ndarray:
+        return process.network.get_generators(attributes=["target_v"]).loc[
+            process.controllable_generators.df.index, "target_v"].to_numpy()
+
+    def test_levers_are_the_regulating_generators_no_zone_drives(self, process):
+        family = process.controllable_generators
+        assert isinstance(family, ControllableGenerators)
+        generators = process.network.get_generators(attributes=["voltage_regulator_on"])
+        units = process.network.get_extensions("secondaryVoltageControl", "units")
+        driven = set(units.index[units["participate"]])
+        assert driven and not driven & set(family.df.index)
+        assert set(family.df.index) == set(generators.index[generators["voltage_regulator_on"]]) - driven
+
+    def test_zero_delta_preserves_target_v(self, process):
+        initial = process.controllable_generators.df["target_v"].to_numpy()
+        process.get_score(decision=_make_zero_decision(process))
+        np.testing.assert_allclose(self._target_v(process), initial)
+
+    def test_unitary_injection_shifts_exactly_one_setpoint(self, process):
+        initial = process.controllable_generators.df["target_v"].to_numpy()
+        decision = _make_zero_decision(process)
+        for i in (0, len(initial) // 2, len(initial) - 1):
+            decision.hyper_edge_sets[self.key].feature_array *= 0
+            decision.hyper_edge_sets[self.key].feature_array[i] = 0.5
+            _, infos = process.get_score(decision=decision, get_info=True)
+            assert infos["compute_score"]["converged"]
+            expected = initial.copy()
+            expected[i] += 0.5
+            np.testing.assert_allclose(self._target_v(process), expected)
+
+    def test_generators_regulating_the_same_bus_move_together(self, process):
+        """One setpoint per regulated bus: the group moves by the mean of its deltas and shares the gradient."""
+        family = process.controllable_generators
+        df = family.df.copy()
+        df.iloc[1, df.columns.get_loc("regulated_bus_id")] = df["regulated_bus_id"].iloc[0]
+        shared = ControllableGenerators(df=df, delta_generators_factor=2.0)
+        delta = np.zeros((len(df), 1))
+        delta[0], delta[2] = 1.0, 1.0
+        shift = shared.activation_logit(SimpleNamespace(feature_array=delta))
+        np.testing.assert_allclose(shift[:3], [1.0, 1.0, 2.0])
+        np.testing.assert_allclose(shared.relaxation(process.network)["scale"][:3], [0.5, 0.5, 1.0])

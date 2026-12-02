@@ -29,6 +29,7 @@ class FileSource:
     secondary_voltage_control_path: str | None = None
     cfg: Mapping | None = None
     name: str | None = None  # default: the network path
+    generators_path: str | None = None
 
     @property
     def label(self) -> str:
@@ -37,7 +38,8 @@ class FileSource:
     def load(self, actor: "TensioProblemRay") -> TensioProblem:
         return TensioProblem.create_from_path(
             network_path=self.network_path, lines_path=self.lines_path, shunts_path=self.shunts_path,
-            secondary_voltage_control_path=self.secondary_voltage_control_path, cfg=self.cfg)
+            secondary_voltage_control_path=self.secondary_voltage_control_path,
+            generators_path=self.generators_path, cfg=self.cfg)
 
 
 @dataclass(frozen=True)

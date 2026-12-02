@@ -83,8 +83,9 @@ class TensioProblem(TensioGraphs, Problem):
     def create(cls, network: pn.Network, *, levers: Levers | None = None, loss: Loss | None = None) -> "TensioProblem":
         """Build a :class:`TensioProblem` from a pypowsybl network; everything else is optional.
 
-        ``TensioProblem.create(network)`` opens every line, every linear shunt compensator and every
-        secondary voltage control zone the network carries to the tertiary control, and optimises every
+        ``TensioProblem.create(network)`` opens every line, every linear shunt compensator, every
+        secondary voltage control zone the network carries and the voltage setpoint of every regulating
+        generator no zone drives to the tertiary control, and optimises every
         line, two-winding transformer and bus with the default cost function. The network is prepared
         **in place** and kept by the problem: pass a copy if the caller's network must stay untouched.
 
@@ -93,7 +94,7 @@ class TensioProblem(TensioGraphs, Problem):
 
         :param network: The pypowsybl network.
         :param levers: What a decision acts on, e.g. ``Levers(controllable_lines=[...],
-            delta_lines_factor=0.05)``: which shunts, lines and zones, and how a decision moves them
+            delta_lines_factor=0.05)``: which shunts, lines, zones and generators, and how a decision moves them
             (:class:`~tensio.process.Levers`). ``None`` = ``Levers()``.
         :param loss: The cost function, e.g. ``Loss(lambda_j=0.01, countries=["FR"])``: which lines,
             transformers and buses it optimises, and its weights (:class:`~tensio.process.Loss`).
@@ -115,6 +116,7 @@ class TensioProblem(TensioGraphs, Problem):
             lines_path: str | None = None,
             secondary_voltage_control_path: str | None = None,
             shunts_path: str | None = None,
+            generators_path: str | None = None,
             cfg: Mapping | None = None,
     ) -> "TensioProblem":
         """Build a :class:`TensioProblem` from raw grid files (:meth:`create` on the loaded files).
@@ -125,9 +127,12 @@ class TensioProblem(TensioGraphs, Problem):
         :param lines_path: Path to the *mise-hors-usage* CSV configuration file.
         :param secondary_voltage_control_path: Path to the secondary voltage control zones CSV configuration file.
         :param shunts_path: Path to the shunt compensator CSV configuration file.
+        :param generators_path: Path to the CSV listing the generators whose voltage setpoint is controllable
+            (column ``generator_id``).
         :param cfg: Optional mapping (a plain ``dict``, an OmegaConf config, ...) with any of the sections
             ``controllable_shunts``, ``controllable_lines``,
-            ``controllable_secondary_voltage_control_zones`` and ``loss``, each holding keyword arguments
+            ``controllable_secondary_voltage_control_zones``, ``controllable_generators`` and ``loss``, each
+            holding keyword arguments
             of its component; a missing section or key takes the default.
         :returns: A fully initialised :class:`TensioProblem`.
         """
@@ -136,6 +141,7 @@ class TensioProblem(TensioGraphs, Problem):
             lines_path=lines_path,
             shunts_path=shunts_path,
             secondary_voltage_control_path=secondary_voltage_control_path,
+            generators_path=generators_path,
             cfg=cfg,
         )
         return cls._from_process(process)
