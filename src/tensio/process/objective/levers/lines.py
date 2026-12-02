@@ -29,8 +29,9 @@ class ControllableLines(_BinaryLevers):
     variable_type = SensitivityVariableType.BRANCH_ADMITTANCE
 
     def __init__(self, df: pd.DataFrame, init_lines_factor: float = 1.0, delta_lines_factor: float = 1.0,
-                 beta: float = 1.0, alpha_reg: float = 0.3) -> None:
+                 beta: float = 1.0, alpha_reg: float = 0.3, lookahead: float = 0.0) -> None:
         self.df = df
+        self.lookahead = lookahead
         self.init_lines_factor = init_lines_factor
         self.delta_lines_factor = delta_lines_factor
         self.beta = beta

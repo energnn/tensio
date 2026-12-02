@@ -68,11 +68,13 @@ class TensioGraphs(TensioStructures):
     def get_zero_decision(self, step_with_metrics: bool = False, step: int | None = None) -> tuple[Graph, dict]:
         """``(zero_decision, metrics)``: its statistics on a metrics step.
 
+        The decision is a copy: a descent updates it in place, which must not move the problem's own zero.
+
         :param step: Training step (unused, kept for API compliance).
         """
         metrics = (get_graph_statistics(copy.deepcopy(self.zero_decision), axis=self._statistics_axis)
                    if step_with_metrics else {})
-        return self._graph_out(self.zero_decision), metrics
+        return self._graph_out(copy.deepcopy(self.zero_decision)), metrics
 
 
 def build_zero_decision(context: Graph) -> Graph:

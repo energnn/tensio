@@ -23,6 +23,10 @@ for one problem from one warm load flow and ONE ``run_adjoint``, the decision-sp
 relaxation + ``alpha_reg`` prior for the binary families and a linear map for the continuous ones (secondary voltage control zones, generator voltage setpoints).
 Changing the loss or the relaxation only means editing the JAX functions; autodiff does the rest.
 
+An on/off lever switches by a finite jump, which its local slope misjudges. With a family's ``lookahead``
+set, the levers a step of that size would switch are switched for real, all together, and the gradient at
+that trial state corrects theirs (:func:`_look_ahead`).
+
 :func:`retreat_gradient` is the surrogate used when the load flow diverges and no real gradient exists.
 
 Under the SGD update ``decision -= lr·grad``, returning ``grad = scale·decision`` moves the decision
@@ -41,6 +45,7 @@ import logging
 
 import numpy as np
 from energnn.graph import Graph
+from pypowsybl.sensitivity import SensitivityVariableType
 
 from .levers.relaxation import binary_grad_delta, decision_space_gradient, linear_grad_delta
 from .loss import _loss_cotangents_jit, output_cotangents
@@ -103,13 +108,91 @@ def decision_gradient(process, decision):
     thetas = run_adjoint_fused(
         network, obj.bus_to_optimize.index, obj.lines_to_optimize.index.append(obj.twt_to_optimize.index),
         [(f.name, f.variable_type, f.df.index.to_list()) for f in families], ybar)
+    adjoint_families = [(f.name, f.variable_type, f.df.index.to_list()) for f in families]
+    specs = {f.key: f.relaxation(network) for f in families}
+
+    def write(f, theta) -> None:
+        delta = np.asarray(decision.hyper_edge_sets[f.key].feature_array)[:, 0]
+        g = decision_space_gradient(specs[f.key], delta, theta, pad.get("levers", {}).get(f.key))
+        if hasattr(f, "project_gradient"):  # a lever stopped at a bound takes no push further out
+            g = f.project_gradient(decision.hyper_edge_sets[f.key], g)
+        grad.hyper_edge_sets[f.key].feature_array = g.reshape(-1, 1)
 
     for f in families:
-        delta = np.asarray(decision.hyper_edge_sets[f.key].feature_array)[:, 0]
-        g = decision_space_gradient(f.relaxation(network), delta, thetas[f.name], pad.get("levers", {}).get(f.key))
-        grad.hyper_edge_sets[f.key].feature_array = g.reshape(-1, 1)
+        write(f, thetas[f.name])
+    for f, theta in _look_ahead(process, decision, grad, families, adjoint_families, specs, thetas).items():
+        write(f, theta)
     _check_compile_budget()
     return grad
+
+
+def _look_ahead(process, decision, grad, families, adjoint_families, specs, thetas) -> dict:
+    """The corrected ``theta_bar`` of the on/off families with levers about to switch, by family; empty when
+    there is none (no extra cost then).
+
+    A lever is about to switch when a step of its family's ``lookahead`` along ``-grad`` takes its logit
+    across 0. Those are switched for real, all together, in a TRIAL decision: one more load flow and one more
+    ``run_adjoint``. For each of them:
+
+    * its slope becomes the mean of the local one and the trial one. It is the same seen from either side of
+      the switch, so the lever settles on the side the mean points to instead of crossing back and forth, and
+      it is the trapezoid estimate of what the switch really costs;
+    * a line open at the trial state has no slope there (OpenLoadFlow gives none for a disconnected branch,
+      powsybl/powsybl-open-loadflow#1617), and the cost along a line's admittance is far from linear anyway:
+      when the trial state scores worse than the current one, the candidate lines get that measured rise as
+      their slope, which pushes them back from the switch;
+    * when the trial load flow diverges, every candidate gets its local slope reversed.
+
+    The network is left solved at the trial decision; the next score or gradient solves it where it needs.
+    """
+    switching = {}
+    for f in families:
+        lookahead = float(getattr(f, "lookahead", 0.0) or 0.0)
+        if not f.binary or lookahead <= 0.0:
+            continue
+        delta = np.asarray(decision.hyper_edge_sets[f.key].feature_array, dtype=float)[:, 0]
+        ahead = delta - lookahead * np.asarray(grad.hyper_edge_sets[f.key].feature_array, dtype=float)[:, 0]
+        spec = specs[f.key]
+        on = spec["z0"] + delta * spec["factor"] > 0.0
+        candidates = on != (spec["z0"] + ahead * spec["factor"] > 0.0)
+        if candidates.any():
+            switching[f] = (candidates, on, ahead)
+    if not switching:
+        return {}
+
+    loss, network = process.loss, process.network
+    current_score = loss(network=network, precomputed_converged=True)[0]
+    trial = copy.deepcopy(decision)
+    for f, (candidates, _on, ahead) in switching.items():
+        values = np.asarray(trial.hyper_edge_sets[f.key].feature_array).copy()
+        values[candidates, 0] = ahead[candidates]
+        trial.hyper_edge_sets[f.key].feature_array = values
+
+    converged = False
+    try:
+        converged = ensure_solved(process, trial)
+    except Exception:  # a trial state that cannot be solved is a switch not to make
+        logger.debug("look-ahead: the trial load flow raised", exc_info=True)
+    if not converged:
+        return {f: np.where(candidates, -thetas[f.name], thetas[f.name]) for f, (candidates, _, _) in switching.items()}
+
+    rise = loss(network=network, precomputed_converged=True)[0] - current_score
+    pad = getattr(process, "jit_pad_shapes", None) or {}
+    trial_thetas = run_adjoint_fused(
+        network, loss.bus_to_optimize.index, loss.lines_to_optimize.index.append(loss.twt_to_optimize.index),
+        adjoint_families, output_cotangents(loss, network, pad))
+
+    corrected = {}
+    for f, (candidates, on, _ahead) in switching.items():
+        theta = np.asarray(thetas[f.name], dtype=float)
+        mean = 0.5 * (theta + np.asarray(trial_thetas[f.name], dtype=float))
+        if f.variable_type == SensitivityVariableType.BRANCH_ADMITTANCE and rise > 0.0:
+            # theta·scale stands for score(on) - score(off): the measured rise, signed by the side the line is on.
+            scale = np.asarray(specs[f.key]["scale"], dtype=float)
+            mean = np.where(on, -rise, rise) / np.where(scale != 0.0, scale, np.inf)
+        corrected[f] = np.where(candidates, mean, theta)
+    logger.debug("look-ahead: %d lever(s) about to switch, trial score %+.4g", sum(int(c.sum()) for c, _, _ in switching.values()), rise)
+    return corrected
 
 
 def retreat_gradient(decision: Graph, scale: float = 1.0) -> Graph:
