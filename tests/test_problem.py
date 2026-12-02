@@ -297,10 +297,9 @@ def _assert_score_and_gradient(problem: TensioProblem) -> None:
 
 
 def test_create_from_network_only():
-    """A bare network: every online line, every linear shunt, the zones the network carries and the
-    voltage-regulating generators no zone drives are levers."""
+    """A bare network: every linear shunt, the zones the network carries and the voltage-regulating
+    generators no zone drives are levers; the lines are not (hidden while their gradient is incomplete)."""
     network = pn.load(_NETWORK_PATH)
-    lines = network.get_lines(attributes=["connected1", "connected2"])
     n_zones = len(network.get_extensions("secondaryVoltageControl", "zones"))
     assert n_zones > 0
     regulating = network.get_generators(attributes=["voltage_regulator_on"])["voltage_regulator_on"]
@@ -312,7 +311,7 @@ def test_create_from_network_only():
 
     assert _n_levers(problem) == {
         "shunts": len(network.get_shunt_compensators()),
-        "lines": int((lines["connected1"] & lines["connected2"]).sum()),
+        "lines": 0,
         "svc": n_zones,
         "generators": n_generators,
     }
@@ -381,7 +380,9 @@ def test_zero_decision_survives_an_in_place_descent():
 
     zero, _ = problem.get_zero_decision()
     assert not np.asarray(zero.feature_flat_array).any()
-    assert problem.get_score(decision=zero)[0] == pytest.approx(initial, rel=1e-9)
+    # To the load flow's convergence tolerance only: this solve starts warm from the descent's last state, the
+    # initial one started cold, and the two stop a little apart (1.6e-4 here, 6e-10 with a 1e-6 tolerance).
+    assert problem.get_score(decision=zero)[0] == pytest.approx(initial, rel=1e-3)
 
 
 def _line_gradient(problem: TensioProblem, line_id: str, delta: float) -> float:
@@ -401,7 +402,8 @@ def test_look_ahead_holds_back_a_switch_that_does_not_pay():
     """Opening L4-5-1 raises the score, though its local slope says it lowers it: one step from the switch,
     the plain gradient pushes the line across, the look-ahead one pushes it back. Away from any switch the
     look-ahead changes nothing."""
-    line, near, levers = "L4-5-1", -0.99, {"controllable_shunts": False, "controllable_generators": False}
+    line, near, levers = "L4-5-1", -0.99, {"controllable_shunts": False, "controllable_lines": True,
+                                  "controllable_generators": False}
     plain = TensioProblem.create(pn.load(_NETWORK_PATH), levers=Levers(**levers))
     ahead = TensioProblem.create(pn.load(_NETWORK_PATH), levers=Levers(**levers, lines_lookahead=1.0))
     assert ahead.process.controllable_lines.lookahead == 1.0

@@ -48,13 +48,21 @@ def _lever_table(selection: LeverSelection, id_column: str) -> pd.DataFrame:
 
 
 class Levers:
-    """The levers a decision acts on, all families together: shunt compensators and lines (on/off),
-    secondary voltage control zones (continuous target voltage) and generators (continuous voltage setpoint,
-    within the voltage limits).
+    """The levers a decision acts on, all families together: shunt compensators (on/off), secondary voltage
+    control zones (continuous target voltage) and generators (continuous voltage setpoint, within the voltage
+    limits).
 
-    ``Levers()`` opens every line, every linear shunt compensator, every secondary voltage control zone
-    the network carries and every voltage-regulating generator no zone drives, with the default relaxation. Each family takes ``True`` (all, the default),
-    ``False`` (none) or an explicit selection, a list of ids or a table.
+    ``Levers()`` opens every linear shunt compensator, every secondary voltage control zone the network
+    carries and every voltage-regulating generator no zone drives, with the default relaxation. Each of these
+    families takes ``True`` (all, the default), ``False`` (none) or an explicit selection, a list of ids or a
+    table.
+
+    .. note::
+        The lines (on/off) are a fourth family, OFF by default and not usable as it stands: a disconnected
+        line has no gradient (OpenLoadFlow gives none for an open branch,
+        https://github.com/powsybl/powsybl-open-loadflow/issues/1617), so a line a descent opens never gets
+        the signal to close again. ``controllable_lines`` and the ``*_lines_*`` parameters below are kept
+        for the experiments on it only.
 
     Like the objective, it is first a description, then tied to a network: :meth:`bound` prepares the
     network and builds the families, which :meth:`TensioProblem.create <tensio.problem.TensioProblem.create>`
@@ -65,8 +73,9 @@ class Levers:
 
     :param controllable_shunts: ``True`` = every linear shunt compensator of the network; or a list of
         shunt ids; or a table indexed by (or with a column) ``shunt_id``.
-    :param controllable_lines: ``True`` = every line of the network; or a list of line ids; or a table
-        indexed by (or with a column) ``line_id``.
+    :param controllable_lines: Experimental, ``False`` (no line lever) by default, see the note above.
+        ``True`` = every line of the network; or a list of line ids; or a table indexed by (or with a
+        column) ``line_id``.
     :param controllable_secondary_voltage_control_zones: ``True`` = every zone the network already carries
         (its ``secondaryVoltageControl`` extension); or a list of zone names among those; or a table with
         the columns ``zone_name``, ``voltage_level_id``, ``active_units``, ``inactive_units``, which DEFINES
@@ -85,7 +94,7 @@ class Levers:
     :param shunts_lookahead: Step the gradient looks ahead to check the shunts about to switch, to set to the
         descent's learning rate; 0 (the default) turns the check off
         (:func:`~tensio.process.objective.gradient.decision_gradient`).
-    :param init_lines_factor: A line's logit at a zero decision (positive = connected).
+    :param init_lines_factor: (Lines, experimental.) A line's logit at a zero decision (positive = connected).
     :param delta_lines_factor: Logit per unit of decision; a line is connected when its logit is positive.
     :param lines_beta: Weight of the lines' relaxed gradient.
     :param lines_alpha_reg: Weight of the prior pulling a line's logit toward 0.
@@ -103,7 +112,7 @@ class Levers:
     def __init__(
         self,
         controllable_shunts: LeverSelection = True,
-        controllable_lines: LeverSelection = True,
+        controllable_lines: LeverSelection = False,
         controllable_secondary_voltage_control_zones: LeverSelection = True,
         controllable_generators: LeverSelection = True,
         *,
@@ -152,7 +161,7 @@ class Levers:
         cfg: Mapping | None = None,
         *,
         controllable_shunts: LeverSelection = True,
-        controllable_lines: LeverSelection = True,
+        controllable_lines: LeverSelection = False,
         controllable_secondary_voltage_control_zones: LeverSelection = True,
         controllable_generators: LeverSelection = True,
     ) -> "Levers":
@@ -234,7 +243,7 @@ class Levers:
 
     def inject_decision(self, decision: Graph, network: pn.Network) -> None:
         """Apply *decision* to *network*: each family turns its deltas into its physical action (switch
-        the shunts and lines on the sign of their logit, move the zones' target voltage and the generators'
+        the shunts (and the lines, when there are any) on the sign of their logit, move the zones' target voltage and the generators'
         voltage setpoint)."""
         for family in self._bound_families():
             family.inject_decision(decision.hyper_edge_sets[family.key], network)
