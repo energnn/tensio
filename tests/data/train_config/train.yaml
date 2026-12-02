@@ -107,13 +107,11 @@ problem:
     init_shunt_factor: 1.0
     delta_shunt_factor: 0.3812170009079423
     beta: 1.2353644914522877
-    alpha_reg: 0.03633372134111206
 
   controllable_lines:
     init_lines_factor: 1.0
     delta_lines_factor: 0.0586364749859439
     beta: 1.436771041819254
-    alpha_reg: 0.019648012470947676
 
   controllable_secondary_voltage_control_zones:
     init_svc_zones_factor: 1.0

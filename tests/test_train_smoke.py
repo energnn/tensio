@@ -12,7 +12,7 @@ SavedSource -> load), using the actual trainer AND the actual ``problem`` block 
 tests/data/train_config/train.yaml. The problem is built with ``cfg.problem`` (so the monitored-bus selection,
 ``min_nominal_v=200``, and the fictitious thresholds are the real ones) and each actor then gets
 ``apply_run_config`` with that same block — exactly what TensioProblemLoader does at train time, so the run-time
-scalars (relaxation factors, ``beta``/``alpha_reg``, the objective
+scalars (relaxation factors, ``beta``/``max_logit``, the objective
 weights) match a real run. No feature store, tracker or checkpoint manager is needed: the Trainer treats
 those as optional.
 

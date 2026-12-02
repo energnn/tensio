@@ -11,8 +11,7 @@ them all: what a problem is created with. Binding them to a network prepares it 
 A decision holds one delta δ per lever, in the hyper-edge set named by the family's ``key``. Each family
 maps δ to its physical action (``inject_decision``) and gives the gradient its relaxation
 (:meth:`relaxation`, used by :mod:`tensio.process.objective.levers.relaxation`): the binary families switch on the sign of a
-logit ``z = z0 + δ·factor``, relaxed by a straight-through sigmoid weighted by ``beta`` plus an
-``alpha_reg`` prior pulling ``z`` toward 0; the secondary voltage control family moves a zone's target voltage linearly in δ, the generator one a
+logit ``z = z0 + δ·factor``, held within ``±max_logit`` and relaxed by a straight-through sigmoid weighted by ``beta``; the secondary voltage control family moves a zone's target voltage linearly in δ, the generator one a
 generator's voltage setpoint.
 
 A family's ``key`` names it everywhere: its decision hyper-edge set, its ``problem.<key>`` run-config section

@@ -85,4 +85,4 @@ class ControllableSecondaryVoltageControlZones:
 
     def relaxation(self, network: pn.Network) -> dict:
         return dict(binary=False, z0=self.baseline_target_v(), factor=self.delta_svc_zones_factor,
-                    scale=None, alpha=0.0, beta=self.beta)
+                    scale=None, beta=self.beta)

@@ -217,7 +217,7 @@ class TensioProblem(TensioGraphs, Problem):
         lever definitions (``df``) — is fixed at construction (dataset-build time). Everything else in
         the config is a plain scalar consumed at score / gradient / inject time: the objective cost
         weights (``epsilon_*``, ``lambda_*``) and, per family, the relaxation factors, ``beta`` and
-        ``alpha_reg``. Re-applying them here is what lets a run re-select the objective on a *downloaded*
+        ``max_logit``. Re-applying them here is what lets a run re-select the objective on a *downloaded*
         instance without rebuilding the dataset.
 
         Only attributes that already exist are set, and ``None`` values are skipped, so build-only keys

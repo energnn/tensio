@@ -7,6 +7,7 @@
 """All the levers of a problem, the counterpart of the objective: which elements a decision acts on, how a
 delta becomes a physical action, and what the gradient relaxes."""
 import copy
+import logging
 from collections.abc import Mapping, Sequence
 
 import pandas as pd
@@ -29,6 +30,8 @@ from .shunts import ControllableShunts
 
 #: How a lever family is chosen: ``True`` = every element the network has, ``False`` = none, or an explicit
 #: selection, a list of ids or a table.
+logger = logging.getLogger("tensio")
+
 LeverSelection = bool | Sequence[str] | pd.DataFrame
 
 _FAMILIES = (ControllableShunts, ControllableLines, ControllableSecondaryVoltageControlZones, ControllableGenerators)
@@ -90,14 +93,15 @@ class Levers:
     :param init_shunt_factor: A shunt's logit at a zero decision is ``±init_shunt_factor`` (on / off).
     :param delta_shunt_factor: Logit per unit of decision; a shunt is on when its logit is positive.
     :param shunts_beta: Weight of the shunts' relaxed (straight-through sigmoid) gradient.
-    :param shunts_alpha_reg: Weight of the prior pulling a shunt's logit toward 0.
+    :param shunts_max_logit: Bound on a shunt's logit, which stops at ``±shunts_max_logit`` instead of drifting
+        to where the relaxed gradient has faded (``inf`` leaves it free).
     :param shunts_lookahead: Step the gradient looks ahead to check the shunts about to switch, to set to the
         descent's learning rate; 0 (the default) turns the check off
         (:func:`~tensio.process.objective.gradient.decision_gradient`).
     :param init_lines_factor: (Lines, experimental.) A line's logit at a zero decision (positive = connected).
     :param delta_lines_factor: Logit per unit of decision; a line is connected when its logit is positive.
     :param lines_beta: Weight of the lines' relaxed gradient.
-    :param lines_alpha_reg: Weight of the prior pulling a line's logit toward 0.
+    :param lines_max_logit: Same as ``shunts_max_logit``, for the lines.
     :param lines_lookahead: Same as ``shunts_lookahead``, for the lines.
     :param init_svc_zones_factor: Factor on a zone's target voltage at a zero decision.
     :param delta_svc_zones_factor: kV of target voltage per unit of decision (0 freezes the family).
@@ -119,12 +123,12 @@ class Levers:
         init_shunt_factor: float = 1.0,
         delta_shunt_factor: float = 1.0,
         shunts_beta: float = 1.0,
-        shunts_alpha_reg: float = 0.3,
+        shunts_max_logit: float = 3.0,
         shunts_lookahead: float = 0.0,
         init_lines_factor: float = 1.0,
         delta_lines_factor: float = 1.0,
         lines_beta: float = 1.0,
-        lines_alpha_reg: float = 0.3,
+        lines_max_logit: float = 3.0,
         lines_lookahead: float = 0.0,
         init_svc_zones_factor: float = 1.0,
         delta_svc_zones_factor: float = 1.0,
@@ -140,10 +144,10 @@ class Levers:
         #: Each family's constructor keywords, by family key, until the families are built.
         self._parameters: dict[str, dict] = {
             ControllableShunts.key: {"init_shunt_factor": init_shunt_factor, "delta_shunt_factor": delta_shunt_factor,
-                                         "beta": shunts_beta, "alpha_reg": shunts_alpha_reg,
+                                         "beta": shunts_beta, "max_logit": shunts_max_logit,
                                          "lookahead": shunts_lookahead},
             ControllableLines.key: {"init_lines_factor": init_lines_factor, "delta_lines_factor": delta_lines_factor,
-                                        "beta": lines_beta, "alpha_reg": lines_alpha_reg,
+                                        "beta": lines_beta, "max_logit": lines_max_logit,
                                         "lookahead": lines_lookahead},
             ControllableSecondaryVoltageControlZones.key: {
                 "init_svc_zones_factor": init_svc_zones_factor, "delta_svc_zones_factor": delta_svc_zones_factor,
@@ -168,12 +172,17 @@ class Levers:
         """The config form: *cfg* holds one section per family, named by its key (``controllable_shunts``,
         ``controllable_lines``, ``controllable_secondary_voltage_control_zones``,
         ``controllable_generators``), each with keyword arguments of that family (``delta_lines_factor``,
-        ``beta``, ``alpha_reg``...). A missing section or key takes the default; other sections of *cfg*
-        are ignored."""
+        ``beta``, ``max_logit``...). A missing section or key takes the default; other sections of *cfg*
+        are ignored, and so is, with a warning, the ``alpha_reg`` of an older config (the prior it weighed
+        is gone, ``max_logit`` bounds the logits instead)."""
         levers = cls(controllable_shunts, controllable_lines, controllable_secondary_voltage_control_zones,
                      controllable_generators)
         for family in _FAMILIES:
-            levers._parameters[family.key].update((cfg or {}).get(family.key) or {})
+            section = dict((cfg or {}).get(family.key) or {})
+            if section.pop("alpha_reg", None) is not None:
+                logger.warning("%s: 'alpha_reg' is ignored, the prior it weighed was removed (the logits are "
+                               "bounded by 'max_logit' instead). Drop it from the config.", family.key)
+            levers._parameters[family.key].update(section)
         return levers
 
     @classmethod

@@ -398,6 +398,50 @@ def _line_gradient(problem: TensioProblem, line_id: str, delta: float) -> float:
     return float(np.asarray(gradient.hyper_edge_sets[lines.key].feature_array)[i, 0])
 
 
+def test_binary_logit_stops_at_its_bound(caplog):
+    """An on/off lever's logit stops at ±max_logit: the gradient there is the sigmoid's at the bound, not the
+    faded one further out, and it is zeroed only where a step would push the logit further out."""
+    from tensio.process.objective.levers.relaxation import decision_space_gradient
+
+    slope = lambda z: np.exp(-z) / (1.0 + np.exp(-z)) ** 2  # noqa: E731 - sigmoid'(z)
+    spec = dict(binary=True, z0=np.ones(3), factor=1.0, scale=np.ones(3), beta=1.0, max_logit=np.full(3, 3.0))
+    gradient = decision_space_gradient(spec, np.array([0.0, 2.0, 50.0]), np.ones(3), None)
+    np.testing.assert_allclose(gradient, [slope(1.0), slope(3.0), slope(3.0)], rtol=1e-6)
+
+    problem = TensioProblem.create(pn.load(_NETWORK_PATH), levers=Levers(shunts_max_logit=2.0))
+    shunts = problem.process.controllable_shunts
+    assert shunts.max_logit == 2.0
+    decision, _ = problem.get_zero_decision()
+    far = copy.deepcopy(decision.hyper_edge_sets[shunts.key])
+    far.feature_array = np.full_like(np.asarray(far.feature_array), 10.0)
+    np.testing.assert_array_equal(shunts.activation_logit(far), 2.0)
+    ones = np.ones(len(shunts.df))
+    np.testing.assert_array_equal(shunts.project_gradient(far, ones), ones)  # a step back inside is kept
+    np.testing.assert_array_equal(shunts.project_gradient(far, -ones), 0.0)  # a step further out is not
+    # A bound below the zero decision's own logit widens to it: the zero decision is reproduced as is.
+    shunts.max_logit = 0.5
+    np.testing.assert_array_equal(shunts.activation_logit(decision.hyper_edge_sets[shunts.key]),
+                                  shunts.baseline_logit())
+
+    # The prior the logits used to be held by is gone: its weight in an older config is ignored, loudly.
+    with caplog.at_level("WARNING", logger="tensio"):
+        Levers.from_config({"controllable_shunts": {"alpha_reg": 0.3, "beta": 2.0}})
+    assert "alpha_reg" in caplog.text
+
+
+def test_descent_with_a_large_step_does_not_flip_the_shunt_back_and_forth():
+    """IEEE-14's one shunt pays to stay on. A large step used to throw it across the switch and back at every
+    other step (the removed prior pulled the logit to 0, the switch itself); it now stays on, within the bound."""
+    problem = TensioProblem.create(pn.create_ieee14(), loss=Loss(lambda_j=1e-2))
+    shunts = problem.process.controllable_shunts
+    decision, _ = problem.get_zero_decision()
+    for _ in range(40):
+        gradient, _ = problem.get_gradient(decision=decision)
+        decision.feature_flat_array -= 100.0 * gradient.feature_flat_array
+        logit = shunts.activation_logit(decision.hyper_edge_sets[shunts.key])
+        assert (logit > 0.0).all() and (logit <= shunts.max_logit).all()
+
+
 def test_look_ahead_holds_back_a_switch_that_does_not_pay():
     """Opening L4-5-1 raises the score, though its local slope says it lowers it: one step from the switch,
     the plain gradient pushes the line across, the look-ahead one pushes it back. Away from any switch the
