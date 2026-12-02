@@ -26,7 +26,7 @@ class ControllableShunts(_BinaryLevers):
     variable_type = SensitivityVariableType.SHUNT_COMPENSATOR_SUSCEPTANCE
 
     def __init__(self, df: pd.DataFrame, init_shunt_factor: float = 1.0, delta_shunt_factor: float = 1.0,
-                 beta: float = 1.0, max_logit: float = 3.0, lookahead: float = 0.0):
+                 beta: float = 1.0, max_logit: float = 3.0, lookahead: float = 1.0):
         self.df = df
         self.lookahead = lookahead
         self.init_shunt_factor = init_shunt_factor
