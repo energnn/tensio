@@ -20,7 +20,7 @@ once and is reused across steps.
 
 :func:`decision_gradient` is the entry point, what ``TensioProcess.get_gradient`` runs: all the lever families
 for one problem from one warm load flow and ONE ``run_adjoint``, the decision-space wrap being the STE
-relaxation + ``alpha_reg`` prior for the binary families and a linear map for the continuous ones (secondary voltage control zones, generator voltage setpoints).
+relaxation for the binary families and a linear map for the continuous ones (secondary voltage control zones, generator voltage setpoints).
 Changing the loss or the relaxation only means editing the JAX functions; autodiff does the rest.
 
 An on/off lever switches by a finite jump, which its local slope misjudges. With a family's ``lookahead``

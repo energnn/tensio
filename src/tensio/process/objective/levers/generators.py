@@ -165,4 +165,4 @@ class ControllableGenerators:
         # A unit of δ is delta_generators_factor·nominal_v kV, and the adjoint gives every generator of a shared
         # regulated bus the bus's whole sensitivity: split it.
         return {"binary": False, "z0": self.baseline_target_v(), "factor": self.delta_generators_factor,
-                "scale": self.nominal_v / self._groups()[1], "alpha": 0.0, "beta": self.beta}
+                "scale": self.nominal_v / self._groups()[1], "beta": self.beta}

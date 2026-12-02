@@ -26,13 +26,13 @@ class ControllableShunts(_BinaryLevers):
     variable_type = SensitivityVariableType.SHUNT_COMPENSATOR_SUSCEPTANCE
 
     def __init__(self, df: pd.DataFrame, init_shunt_factor: float = 1.0, delta_shunt_factor: float = 1.0,
-                 beta: float = 1.0, alpha_reg: float = 0.3, lookahead: float = 0.0):
+                 beta: float = 1.0, max_logit: float = 3.0, lookahead: float = 0.0):
         self.df = df
         self.lookahead = lookahead
         self.init_shunt_factor = init_shunt_factor
         self.delta_shunt_factor = delta_shunt_factor
         self.beta = beta
-        self.alpha_reg = alpha_reg
+        self.max_logit = max_logit
 
     @classmethod
     def build(cls, network: pn.Network, shunts_df: pd.DataFrame, cfg: Mapping) -> "ControllableShunts":
