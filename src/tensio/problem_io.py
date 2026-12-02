@@ -4,16 +4,31 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-"""A problem instance on disk: the prepared network as a gzipped IIDM file, a ``state.pkl`` holding the
-objective, the lever families and the context graph, and the feature-store ``metadata.json`` when attached.
-The zero decision is not stored: it is re-derived from the context."""
+"""A problem instance on disk: one ``.zip`` archive holding, at its root,
+
+* ``metadata.json`` — what the instance is, readable on its own (:func:`read_metadata`): a zip is indexed, so
+  this member is read without unpacking the others;
+* ``network.biidm`` — the prepared network (binary IIDM by default);
+* ``state.pkl`` — the objective, the lever families and the context graph.
+
+The zero decision is not stored: it is re-derived from the context.
+
+The same three files in a plain directory are the unpacked form of the archive, written when the path given
+to :func:`write_instance` does not end in ``.zip``. The feature-store client relies on it: it asks for a
+directory and zips it itself, which gives the same archive.
+
+Instances written before version 4 (a directory or a zip of ``state.pkl``, a gzipped network and the raw
+feature-store ``metadata.json``) are still read.
+"""
+import datetime
 import inspect
 import json
 import logging
 import os
 import pickle
 import tempfile
-from zipfile import ZipFile, is_zipfile
+from importlib import metadata as importlib_metadata
+from zipfile import ZIP_DEFLATED, ZipFile, is_zipfile
 
 import pandas as pd
 import pypowsybl.network as pn
@@ -31,16 +46,25 @@ from .process.objective.levers.preparation import set_missing_regulated_sides
 
 logger = logging.getLogger("tensio")
 
-#: The on-disk format version; an instance written under another one is refused on read, except versions 1
-#: and 2 during their transition (:func:`_upgrade_v1`, :func:`_upgrade_v2`). Version 2 renamed the secondary
-#: voltage control family, version 3 added the generator voltage setpoint family.
-CODE_VERSION: int = 3
+#: The on-disk format version; an instance written under another one is refused on read, except the earlier
+#: ones: version 3, whose content is the same in the former layout, and versions 1 and 2 during their
+#: transition (:func:`_upgrade_v1`, :func:`_upgrade_v2`). Version 2 renamed the secondary voltage control
+#: family, version 3 added the generator voltage setpoint family, version 4 is the zip archive with a
+#: self-describing ``metadata.json``.
+CODE_VERSION: int = 4
 
-#: Supported IIDM serialisation formats mapped to their file extension. JIIDM is the default: BIIDM is
-#: more compact but has failed to *load* on real networks in this wheel (see the BIIDM-unsafe note), and
-#: XIIDM is the verbose human-readable form. All three are gzipped (pypowsybl compresses on the .gz
-#: extension and auto-detects it on read).
+#: Supported IIDM serialisation formats mapped to their file extension. BIIDM, the most compact and the
+#: fastest to read, is the default; JIIDM and XIIDM (the verbose human-readable form) remain as a way out.
+#: BIIDM has failed to *load* on real networks with an earlier pypowsybl wheel: check a real instance loads
+#: back before building a dataset with it.
 _IIDM_EXT: dict[str, str] = {"JIIDM": "jiidm", "BIIDM": "biidm", "XIIDM": "xiidm"}
+
+#: The members of an instance, besides its network file.
+METADATA_FILE = "metadata.json"
+STATE_FILE = "state.pkl"
+#: What ``metadata.json`` declares itself as; its absence marks an instance written before version 4, whose
+#: ``metadata.json``, when there is one, is the raw feature-store metadata.
+FORMAT_NAME = "tensio-instance"
 
 #: The serialised components of a process, by state key: its attribute name, which is also the key of
 #: their ``problem:`` config (the lever families under their ``key``).
@@ -105,48 +129,127 @@ def _restore_component(cls: type, state: dict) -> object:
     return instance
 
 
-def write_instance(path: str, *, process: TensioProcess, context: Graph, metadata, iidm_format: str = "JIIDM") -> None:
-    """Write an instance into the directory *path* (created if absent).
+def _tensio_version() -> str | None:
+    try:
+        return importlib_metadata.version("tensio")
+    except importlib_metadata.PackageNotFoundError:  # run from a source tree that is not installed
+        return None
 
-    :param iidm_format: Network format — ``"JIIDM"`` (default), ``"BIIDM"`` or ``"XIIDM"``. JIIDM is
-        recommended: BIIDM is more compact but has failed to *load* on real networks in this wheel.
+
+def instance_metadata(*, process: TensioProcess, metadata, iidm_format: str, network_file: str) -> dict:
+    """The content of an instance's ``metadata.json``: plain JSON, every key at a fixed place.
+
+    * ``format``, ``code_version``: what the file is and the version of its layout (:data:`CODE_VERSION`);
+    * ``tensio_version``, ``created`` (UTC, ISO 8601): what wrote it and when;
+    * ``network``: the ``file`` holding the network in the archive and its ``iidm_format``;
+    * ``levers``: the number of levers per family;
+    * ``problem_metadata``: the feature-store metadata (name, config, shapes, filter tags) when attached,
+      else ``null``.
+    """
+    return {
+        "format": FORMAT_NAME,
+        "code_version": CODE_VERSION,
+        "tensio_version": _tensio_version(),
+        "created": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        "network": {"file": network_file, "iidm_format": iidm_format},
+        "levers": {family.key: int(len(family.df)) for family in process.families},
+        "problem_metadata": None if metadata is None else dict(metadata),
+    }
+
+
+def write_instance(path: str, *, process: TensioProcess, context: Graph, metadata, iidm_format: str = "BIIDM") -> None:
+    """Write an instance at *path*: the ``.zip`` archive when *path* ends in ``.zip``, else its unpacked form,
+    a directory (created if absent) holding the same three files.
+
+    :param iidm_format: Network format — ``"BIIDM"`` (default), ``"JIIDM"`` or ``"XIIDM"``.
     :raises ValueError: If *iidm_format* is not one of the supported formats.
     """
     fmt = iidm_format.upper()
     if fmt not in _IIDM_EXT:
         raise ValueError(f"Unsupported iidm_format {iidm_format!r}; expected one of {sorted(_IIDM_EXT)}.")
-
-    os.makedirs(path, exist_ok=True)
-    network_file = f"network.{_IIDM_EXT[fmt]}.gz"
-    process.network.save(os.path.join(path, network_file), format=fmt)
-
+    path = os.fspath(path)
+    network_file = f"network.{_IIDM_EXT[fmt]}"
+    description = json.dumps(
+        instance_metadata(process=process, metadata=metadata, iidm_format=fmt, network_file=network_file), indent=4)
     state = {
-        "meta": {"code_version": CODE_VERSION, "iidm_format": fmt, "network_file": network_file},
         **{_STATE_KEYS.get(key, key): dict(getattr(process, key).__dict__) for key in COMPONENTS},
         "context": context,
     }
-    with open(os.path.join(path, "state.pkl"), "wb") as f:
-        pickle.dump(state, f)
 
-    # Self-describing instance: mirror the feature-store metadata into the directory when attached,
-    # so a standalone read restores it (register_instance also uploads it as a separate payload).
-    if metadata is not None:
-        with open(os.path.join(path, "metadata.json"), "w", encoding="utf-8") as f:
-            json.dump(dict(metadata), f, indent=4)
+    if not path.lower().endswith(".zip"):
+        os.makedirs(path, exist_ok=True)
+        process.network.save(os.path.join(path, network_file), format=fmt)
+        with open(os.path.join(path, STATE_FILE), "wb") as f:
+            pickle.dump(state, f)
+        with open(os.path.join(path, METADATA_FILE), "w", encoding="utf-8") as f:
+            f.write(description)
+        return
+
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp_dir:  # pypowsybl writes a network to a path only
+        network_path = os.path.join(tmp_dir, network_file)
+        process.network.save(network_path, format=fmt)
+        # Written beside the target then moved over it: a save that fails leaves no half-written archive.
+        partial = path + ".partial"
+        try:
+            with ZipFile(partial, "w", compression=ZIP_DEFLATED) as archive:
+                archive.writestr(METADATA_FILE, description)  # first: also the first bytes of the archive
+                archive.write(network_path, network_file)
+                archive.writestr(STATE_FILE, pickle.dumps(state))
+            os.replace(partial, path)
+        finally:
+            if os.path.exists(partial):
+                os.remove(partial)
+
+
+def _read_member(path: str, name: str) -> bytes | None:
+    """The bytes of the member *name* of the instance at *path* (a zip or a directory), ``None`` when it has
+    none. From a zip, only that member is read."""
+    if is_zipfile(path):
+        with ZipFile(path) as archive:
+            return archive.read(name) if name in archive.namelist() else None
+    member = os.path.join(path, name)
+    if not os.path.exists(member):
+        return None
+    with open(member, "rb") as f:
+        return f.read()
+
+
+def read_metadata(path: str) -> dict:
+    """The ``metadata.json`` of the instance at *path* (:func:`instance_metadata`), without reading its
+    network nor its state: from a zip, that one member only.
+
+    For an instance written before version 4, the same keys as far as they are known: ``code_version`` (read
+    from its ``state.pkl``), ``network`` and ``problem_metadata``; ``tensio_version``, ``created`` and
+    ``levers`` are ``None``.
+    """
+    path = os.fspath(path)
+    raw = _read_member(path, METADATA_FILE)
+    description = None if raw is None else json.loads(raw.decode("utf-8"))
+    if description is not None and description.get("format") == FORMAT_NAME:
+        return description
+    state = _read_member(path, STATE_FILE)
+    if state is None:
+        raise FileNotFoundError(f"No tensio instance at {path!r}: neither {METADATA_FILE} nor {STATE_FILE}.")
+    meta = pickle.loads(state)["meta"]
+    return {"format": FORMAT_NAME, "code_version": meta["code_version"], "tensio_version": None, "created": None,
+            "network": {"file": meta["network_file"], "iidm_format": meta["iidm_format"]}, "levers": None,
+            "problem_metadata": description}
 
 
 def read_instance(path: str) -> tuple[TensioProcess, Graph, object]:
-    """``(process, context, metadata)`` of the instance at *path*: a directory written by
-    :func:`write_instance`, or a ``.zip`` of its contents.
+    """``(process, context, metadata)`` of the instance at *path*: the ``.zip`` archive written by
+    :func:`write_instance`, or its unpacked directory.
 
     The feature store's ``download_dataset`` writes each instance as a zip FILE (it downloads with
     ``unzip=False``), so training reads those directly — mirroring ContingencyProblem.load. Because
     ``pn.load`` needs a real filesystem path for the network, a zip is extracted to a temp directory first.
-    *metadata* is ``None`` when the instance carries none.
+    *metadata* is the feature-store one, ``None`` when the instance carries none.
 
-    :raises ValueError: If the on-disk code version is neither :data:`CODE_VERSION` nor 1 or 2 (read through
-        :func:`_upgrade_v1` and :func:`_upgrade_v2` during their transition).
+    :raises ValueError: If the on-disk code version is neither :data:`CODE_VERSION` nor an earlier one
+        (3 as it is, 1 and 2 through :func:`_upgrade_v1` and :func:`_upgrade_v2` during their transition).
     """
+    path = os.fspath(path)
     if is_zipfile(path):
         with tempfile.TemporaryDirectory() as tmp_dir:
             with ZipFile(path) as zf:
@@ -157,15 +260,20 @@ def read_instance(path: str) -> tuple[TensioProcess, Graph, object]:
 
 def _read_dir(path: str) -> tuple[TensioProcess, Graph, object]:
     """:func:`read_instance` from an unpacked directory."""
-    with open(os.path.join(path, "state.pkl"), "rb") as f:
+    with open(os.path.join(path, STATE_FILE), "rb") as f:
         state = pickle.load(f)
 
-    meta = state["meta"]
+    description = read_metadata(path)
+    raw_metadata = description["problem_metadata"]
+    # ``meta`` is what the versions before 4 kept in the state; since then it is in metadata.json.
+    meta = state["meta"] = {"code_version": description["code_version"],
+                            "iidm_format": description["network"]["iidm_format"],
+                            "network_file": description["network"]["file"]}
     if meta["code_version"] in (1, 2):
         if meta["code_version"] == 1:
             state = _upgrade_v1(state, path)
         state = _upgrade_v2(state, path)
-    elif meta["code_version"] != CODE_VERSION:
+    elif meta["code_version"] not in (3, CODE_VERSION):  # version 3: the same content in the former layout
         raise ValueError(
             f"Serialised TensioProblem at {path!r} has code version {meta['code_version']}, expected {CODE_VERSION}."
         )
@@ -183,17 +291,15 @@ def _read_dir(path: str) -> tuple[TensioProcess, Graph, object]:
     # instances; current instances retain the graph exactly as it was produced at build time.
     context = state.get("context")
     if context is None:
-        if meta["code_version"] == CODE_VERSION:
+        if meta["code_version"] in (3, CODE_VERSION):
             logger.warning("Serialised TensioProblem has no saved context; rebuilding it from the network.")
         context = process.extract_context()
 
     metadata = None
-    metadata_path = os.path.join(path, "metadata.json")
-    if os.path.exists(metadata_path):
+    if raw_metadata is not None:
         from energnn_feature_store_client import ProblemMetadata
 
-        with open(metadata_path, encoding="utf-8") as f:
-            raw = json.load(f)
+        raw = raw_metadata
         known = inspect.signature(ProblemMetadata.__init__).parameters
         metadata = ProblemMetadata(**{k: v for k, v in raw.items() if k in known})
         metadata.update({k: v for k, v in raw.items() if k not in known})

@@ -13,7 +13,7 @@ from energnn.problem import Problem
 from energnn_feature_store_client import ProblemMetadata
 
 from .graphs import TensioGraphs, build_zero_decision
-from .problem_io import CODE_VERSION, COMPONENTS, read_instance, write_instance
+from .problem_io import CODE_VERSION, COMPONENTS, read_instance, read_metadata, write_instance
 from .process import Levers, Loss, TensioProcess
 from .process.objective.loss import LOSS_KEY, loss_section
 from .training.lever_metrics import member_lever_metrics
@@ -154,17 +154,27 @@ class TensioProblem(TensioGraphs, Problem):
 
     @classmethod
     def load(cls, *, path: str) -> "TensioProblem":
-        """Load an instance written by :meth:`save` (a directory, or a zip of it: :func:`~tensio.problem_io.read_instance`).
+        """Load an instance written by :meth:`save` (the ``.zip`` archive or its unpacked directory:
+        :func:`~tensio.problem_io.read_instance`).
 
-        :raises ValueError: If the on-disk code version does not match :data:`~tensio.problem_io.CODE_VERSION`.
+        :raises ValueError: If the on-disk code version is neither :data:`~tensio.problem_io.CODE_VERSION` nor
+            an earlier one that is still read.
         """
         process, context, metadata = read_instance(path)
         return cls(process=process, context=context, zero_decision=build_zero_decision(context), metadata=metadata)
 
-    def save(self, *, path: str, iidm_format: str = "JIIDM") -> None:
-        """Write this instance into the directory *path* (:func:`~tensio.problem_io.write_instance`): the
-        prepared network as gzipped IIDM (``"JIIDM"``, ``"BIIDM"`` or ``"XIIDM"``), the objective, the lever
-        families, the context and the metadata if attached."""
+    @staticmethod
+    def read_metadata(*, path: str) -> dict:
+        """The ``metadata.json`` of a saved instance, without loading it (:func:`~tensio.problem_io.read_metadata`):
+        format version, tensio version, creation date, network file, number of levers per family and the
+        feature-store metadata if attached. From a ``.zip``, only that member is read."""
+        return read_metadata(path)
+
+    def save(self, *, path: str, iidm_format: str = "BIIDM") -> None:
+        """Write this instance at *path* (:func:`~tensio.problem_io.write_instance`): a ``.zip`` archive when
+        *path* ends in ``.zip``, else its unpacked directory. It holds ``metadata.json`` (:meth:`read_metadata`),
+        the prepared network (``"BIIDM"`` by default, ``"JIIDM"`` or ``"XIIDM"``) and the objective, the lever
+        families and the context."""
         write_instance(path, process=self.process, context=self.context, metadata=self.metadata,
                        iidm_format=iidm_format)
 

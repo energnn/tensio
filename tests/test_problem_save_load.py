@@ -19,8 +19,10 @@ IEEE-300's transformers). The test config sets no ``countries`` filter, so IEEE-
 are monitored as they are.
 """
 
+import json
 import os
 import pickle
+import zipfile
 
 import numpy as np
 import pandas as pd
@@ -29,7 +31,7 @@ import pytest
 from omegaconf import DictConfig
 
 from tensio.problem import TensioProblem
-from tensio.problem_io import CODE_VERSION
+from tensio.problem_io import CODE_VERSION, FORMAT_NAME
 from tensio.process import TensioProcess
 
 _CFG = DictConfig(
@@ -113,6 +115,89 @@ def _assert_context_equal(a, b) -> None:
         fa, fb = np.asarray(fa), np.asarray(fb)
         assert fa.shape == fb.shape, key
         assert np.allclose(fa, fb, atol=1e-6, equal_nan=True), key
+
+
+def _to_former_layout(out, state: dict, code_version: int, problem_metadata: dict | None = None) -> None:
+    """Turn the unpacked instance *out* (saved as JIIDM) into the layout of the versions before 4: the format
+    description in the state, a gzipped network, and a ``metadata.json`` that is the raw feature-store
+    metadata, there only when attached."""
+    import gzip
+    import shutil
+
+    with open(out / "network.jiidm", "rb") as source, gzip.open(out / "network.jiidm.gz", "wb") as target:
+        shutil.copyfileobj(source, target)
+    os.remove(out / "network.jiidm")
+    state["meta"] = {"code_version": code_version, "iidm_format": "JIIDM", "network_file": "network.jiidm.gz"}
+    with open(out / "state.pkl", "wb") as f:
+        pickle.dump(state, f)
+    os.remove(out / "metadata.json")
+    if problem_metadata is not None:
+        with open(out / "metadata.json", "w") as f:
+            json.dump(problem_metadata, f)
+
+
+def test_save_as_zip_with_readable_metadata(ieee118_problem: TensioProblem, tmp_path) -> None:
+    """A path ending in .zip gives the archive: metadata.json, the network as binary IIDM and the state at
+    its root. The metadata is read from it alone, with the standard library or with read_metadata, and the
+    archive loads back as the same problem."""
+    ctx0, _ = ieee118_problem.get_context()
+    ieee118_problem.set_metadata(name="instance_a", config_id="cfg", filter_tags={"region": "north"})
+    try:
+        out = tmp_path / "sub" / "instance.zip"
+        ieee118_problem.save(path=str(out))
+    finally:
+        ieee118_problem.metadata = None
+    assert zipfile.is_zipfile(out) and not (tmp_path / "sub" / "instance.zip.partial").exists()
+
+    with zipfile.ZipFile(out) as archive:
+        assert archive.namelist() == ["metadata.json", "network.biidm", "state.pkl"]
+        plain = json.loads(archive.read("metadata.json"))
+    metadata = TensioProblem.read_metadata(path=str(out))
+    assert metadata == plain
+    assert metadata["format"] == FORMAT_NAME and metadata["code_version"] == CODE_VERSION
+    assert metadata["network"] == {"file": "network.biidm", "iidm_format": "BIIDM"}
+    assert metadata["levers"] == {family.key: len(family.df) for family in ieee118_problem.process.families}
+    assert metadata["problem_metadata"]["name"] == "instance_a"
+    assert metadata["problem_metadata"]["filter_tags"] == {"region": "north"}
+    assert metadata["created"].endswith("+00:00")
+
+    loaded = TensioProblem.load(path=str(out))
+    _assert_context_equal(ctx0, loaded.get_context()[0])
+    assert loaded.get_metadata()["name"] == "instance_a"
+    assert loaded.get_metadata()["context_shape"] == metadata["problem_metadata"]["context_shape"]
+
+
+def test_read_metadata_does_not_load_the_instance(ieee118_problem: TensioProblem, tmp_path, monkeypatch) -> None:
+    out = tmp_path / "instance.zip"
+    ieee118_problem.save(path=str(out))
+    monkeypatch.setattr(pn, "load", lambda *a, **k: pytest.fail("the network was loaded"))
+    monkeypatch.setattr(pickle, "loads", lambda *a, **k: pytest.fail("the state was read"))
+    metadata = TensioProblem.read_metadata(path=str(out))
+    assert metadata["code_version"] == CODE_VERSION and metadata["problem_metadata"] is None
+
+
+def test_load_reads_version_3(ieee118_problem: TensioProblem, tmp_path) -> None:
+    """A version 3 instance (same content, former layout, here zipped as the feature store stores it) loads
+    as it is, and its metadata is read with the keys of the current one."""
+    import shutil
+
+    ctx0, _ = ieee118_problem.get_context()
+    out = tmp_path / "instance_v3"
+    ieee118_problem.save(path=str(out), iidm_format="JIIDM")
+    with open(out / "state.pkl", "rb") as f:
+        state = pickle.load(f)
+    raw = {"name": "old", "config_id": "cfg", "code_version": 3, "context_shape": {}, "decision_shape": {},
+           "storage_path": "", "filter_tags": {}}
+    _to_former_layout(out, state, code_version=3, problem_metadata=raw)
+    archive = shutil.make_archive(str(tmp_path / "instance_v3_zip"), "zip", str(out))
+
+    metadata = TensioProblem.read_metadata(path=archive)
+    assert metadata["code_version"] == 3 and metadata["problem_metadata"] == raw
+    assert metadata["network"] == {"file": "network.jiidm.gz", "iidm_format": "JIIDM"}
+    loaded = TensioProblem.load(path=archive)
+    _assert_context_equal(ctx0, loaded.get_context()[0])
+    assert loaded.get_metadata()["name"] == "old"
+    assert len(loaded.process.controllable_generators.df) == len(ieee118_problem.process.controllable_generators.df)
 
 
 def test_load_from_zip(ieee118_problem: TensioProblem, tmp_path) -> None:
@@ -210,8 +295,7 @@ def test_save_load_round_trip(problem: TensioProblem, tmp_path, iidm_format: str
     problem.save(path=str(out), iidm_format=iidm_format)
 
     ext = {"JIIDM": "jiidm", "BIIDM": "biidm", "XIIDM": "xiidm"}[iidm_format]
-    assert (out / f"network.{ext}.gz").exists()
-    assert (out / "state.pkl").exists()
+    assert sorted(os.listdir(out)) == ["metadata.json", f"network.{ext}", "state.pkl"]
 
     loaded = TensioProblem.load(path=str(out))
 
@@ -294,9 +378,7 @@ def test_load_upgrades_version_1(ieee118_problem: TensioProblem, tmp_path) -> No
     old_names = {"init_svc_zones_factor": "init_rst_zones_factor", "delta_svc_zones_factor": "delta_rst_zones_factor"}
     state["controllable_rst_zones"] = {old_names.get(name, name): value for name, value in zones.items()}
     state.pop("controllable_generators")
-    state["meta"]["code_version"] = 1
-    with open(state_path, "wb") as f:
-        pickle.dump(state, f)
+    _to_former_layout(out, state, code_version=1)
 
     loaded = TensioProblem.load(path=str(out))
     expected = ieee118_problem.process.controllable_secondary_voltage_control_zones
@@ -336,9 +418,7 @@ def test_load_upgrades_version_2(ieee118_problem: TensioProblem, tmp_path) -> No
         state = pickle.load(f)
     state.pop("controllable_generators")
     state["context"].hyper_edge_sets.pop("controllable_generators")
-    state["meta"]["code_version"] = 2
-    with open(state_path, "wb") as f:
-        pickle.dump(state, f)
+    _to_former_layout(out, state, code_version=2)
 
     loaded = TensioProblem.load(path=str(out))
     assert loaded.context.hyper_edge_sets["controllable_generators"].n_obj == 0
