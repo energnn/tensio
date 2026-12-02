@@ -37,8 +37,9 @@ class _BinaryLevers:
     #: Bound on ``|z|``; ``inf`` leaves the logit free. A class default, so instances saved before it load.
     max_logit: float = 3.0
     #: Size of the step the gradient looks ahead to tell the levers about to switch
-    #: (:func:`tensio.process.objective.gradient.decision_gradient`); 0 turns the look-ahead off.
-    lookahead: float = 0.0
+    #: (:func:`tensio.process.objective.gradient.decision_gradient`); 0 turns the look-ahead off. A class
+    #: default, so instances saved before it get it too.
+    lookahead: float = 1.0
 
     def baseline_logit(self) -> np.ndarray:
         raise NotImplementedError

@@ -448,9 +448,9 @@ def test_look_ahead_holds_back_a_switch_that_does_not_pay():
     look-ahead changes nothing."""
     line, near, levers = "L4-5-1", -0.99, {"controllable_shunts": False, "controllable_lines": True,
                                   "controllable_generators": False}
-    plain = TensioProblem.create(pn.load(_NETWORK_PATH), levers=Levers(**levers))
-    ahead = TensioProblem.create(pn.load(_NETWORK_PATH), levers=Levers(**levers, lines_lookahead=1.0))
-    assert ahead.process.controllable_lines.lookahead == 1.0
+    plain = TensioProblem.create(pn.load(_NETWORK_PATH), levers=Levers(**levers, lines_lookahead=0.0))
+    ahead = TensioProblem.create(pn.load(_NETWORK_PATH), levers=Levers(**levers))  # on by default
+    assert plain.process.controllable_lines.lookahead == 0.0 and ahead.process.controllable_lines.lookahead == 1.0
 
     lines = plain.process.controllable_lines
     zero, _ = plain.get_zero_decision()

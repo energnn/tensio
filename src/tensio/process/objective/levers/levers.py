@@ -95,8 +95,8 @@ class Levers:
     :param shunts_beta: Weight of the shunts' relaxed (straight-through sigmoid) gradient.
     :param shunts_max_logit: Bound on a shunt's logit, which stops at ``±shunts_max_logit`` instead of drifting
         to where the relaxed gradient has faded (``inf`` leaves it free).
-    :param shunts_lookahead: Step the gradient looks ahead to check the shunts about to switch, to set to the
-        descent's learning rate; 0 (the default) turns the check off
+    :param shunts_lookahead: Step the gradient looks ahead to check the shunts about to switch, 1 by default, to set to
+        the descent's learning rate; 0 turns the check off
         (:func:`~tensio.process.objective.gradient.decision_gradient`).
     :param init_lines_factor: (Lines, experimental.) A line's logit at a zero decision (positive = connected).
     :param delta_lines_factor: Logit per unit of decision; a line is connected when its logit is positive.
@@ -124,12 +124,12 @@ class Levers:
         delta_shunt_factor: float = 1.0,
         shunts_beta: float = 1.0,
         shunts_max_logit: float = 3.0,
-        shunts_lookahead: float = 0.0,
+        shunts_lookahead: float = 1.0,
         init_lines_factor: float = 1.0,
         delta_lines_factor: float = 1.0,
         lines_beta: float = 1.0,
         lines_max_logit: float = 3.0,
-        lines_lookahead: float = 0.0,
+        lines_lookahead: float = 1.0,
         init_svc_zones_factor: float = 1.0,
         delta_svc_zones_factor: float = 1.0,
         svc_zones_beta: float = 1.0,
