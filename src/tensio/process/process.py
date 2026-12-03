@@ -95,6 +95,8 @@ class TensioProcess:
             self.loss.take_weights(loss)
         if levers is not None:
             self.levers.take_parameters(levers)
+        # A lever parameter changes what the same decision injects: the cached operating point is stale.
+        self._solved_key = None
 
     @classmethod
     def build(cls, *, network: pn.Network, levers: Levers | None = None, loss: Loss | None = None) -> "TensioProcess":

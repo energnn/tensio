@@ -325,6 +325,16 @@ def test_save_load_round_trip(problem: TensioProblem, tmp_path, iidm_format: str
     assert again.process.loss.lambda_j == pytest.approx(0.01)
 
 
+def test_use_parameters_invalidates_the_cached_load_flow(ieee118_problem) -> None:
+    """A lever parameter changes what the same decision injects, so the next score must solve again."""
+    process = ieee118_problem.process
+    zero_decision, _ = ieee118_problem.get_zero_decision()
+    ieee118_problem.get_score(decision=zero_decision)
+    assert process._solved_key is not None
+    process.use_parameters(levers=process.levers)  # its own parameters: the problem is left as it was
+    assert process._solved_key is None
+
+
 def test_loss_section_reads_former_name() -> None:
     """The ``loss`` section of a config is still read under its former name, never under both."""
     assert loss_section({"loss": {"lambda_j": 0.5}}) == {"lambda_j": 0.5}
