@@ -244,6 +244,23 @@ class Levers:
         )
         return bound
 
+    def parameters(self) -> dict[str, dict]:
+        """How a decision moves each family (factors, ``beta``, ``max_logit``, ``lookahead``), by family key:
+        the families' own values once bound, the ones given to the constructor before."""
+        if self.families is None:
+            return {key: dict(values) for key, values in self._parameters.items()}
+        return {family.key: {name: getattr(family, name, default)
+                             for name, default in self._parameters[family.key].items()}
+                for family in self.families}
+
+    def take_parameters(self, other: "Levers") -> None:
+        """Take the :meth:`parameters` of *other*, all of them, and keep these levers' own selection (which
+        elements a decision acts on, hence its shape). These levers must be tied to a network."""
+        parameters = other.parameters()
+        for family in self._bound_families():
+            for name, value in parameters[family.key].items():
+                setattr(family, name, value)
+
     def _bound_families(self) -> tuple:
         if self.families is None:
             raise RuntimeError("These levers are not tied to a network yet: use levers.bound(network), or pass "

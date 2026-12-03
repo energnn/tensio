@@ -65,7 +65,7 @@ class TensioProcess:
         self._solved_converged: bool = False
         self._solved_n_lf_iterations: float = float("nan")
 
-    # The lever families, by their key: what the gradient, the saved format and the run config address.
+    # The lever families, by their key: what the gradient and the saved format address.
     @property
     def families(self) -> tuple:
         return self.levers.families
@@ -85,6 +85,16 @@ class TensioProcess:
     @property
     def controllable_generators(self) -> ControllableGenerators:
         return self.levers.controllable_generators
+
+    def use_parameters(self, *, loss: Loss | None = None, levers: Levers | None = None) -> None:
+        """Take the weights of *loss* (:meth:`Loss.take_weights`) and the relaxation parameters of *levers*
+        (:meth:`Levers.take_parameters`), all of them: what a run chooses for an instance built earlier.
+        The instance keeps its own selections (the elements the loss optimises, the levers a decision
+        acts on), whatever those of *loss* and *levers*. ``None`` keeps the instance's own values."""
+        if loss is not None:
+            self.loss.take_weights(loss)
+        if levers is not None:
+            self.levers.take_parameters(levers)
 
     @classmethod
     def build(cls, *, network: pn.Network, levers: Levers | None = None, loss: Loss | None = None) -> "TensioProcess":

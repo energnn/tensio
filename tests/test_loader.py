@@ -22,6 +22,7 @@ from energnn.graph import GraphStructure
 from tensio.graphs import TensioInputStructure, TensioOutputStructure
 from tensio.training.actor import TensioProblemRay
 from tensio.training.batch import BatchInitError, TensioProblemBatch
+from tensio.process import Levers, Loss
 from tensio.training.loader import TensioProblemLoader
 from tensio.training.sources import FeatureStoreSource
 
@@ -59,7 +60,7 @@ def _actor_pool(max_actors: int):
     return SimpleNamespace(actors=[MagicMock(spec=TensioProblemRay) for _ in range(max_actors)], max_actors=max_actors)
 
 
-def _make_loader(storage_paths, *, batch_size=BATCH_SIZE, shuffle=False, seed=0, context_metrics=False):
+def _make_loader(storage_paths, *, batch_size=BATCH_SIZE, shuffle=False, seed=0, context_metrics=False, **kwargs):
     """Build a TensioProblemLoader with a fake dataset. Downloads happen on the actors (mocked), so no client
     stub is needed; feature_store_cfg is a sentinel the loader forwards to the batch creator."""
     return TensioProblemLoader(
@@ -70,6 +71,7 @@ def _make_loader(storage_paths, *, batch_size=BATCH_SIZE, shuffle=False, seed=0,
         seed=seed,
         feature_store_cfg=_FS_CFG,
         context_metrics=context_metrics,
+        **kwargs,
     )
 
 
@@ -188,6 +190,18 @@ class TestNext:
         assert all(s.feature_store_cfg is _FS_CFG for s in sources)
         assert kw["jit_pad_shapes"] == loader.jit_pad_shapes
         assert kw["context_metrics"] is False
+        assert kw["loss"] is None and kw["levers"] is None  # the instances keep their own
+
+    def test_passes_run_loss_and_levers(self):
+        """The run's loss and levers go to the batch creator as they are, for the actors to take their weights
+        and relaxation parameters at load."""
+        loss, levers = Loss(lambda_j=0.5), Levers(shunts_beta=2.0)
+        loader = _make_loader(["a", "b"], batch_size=2, loss=loss, levers=levers)
+        iter(loader)
+        with patch.object(TensioProblemBatch, _CREATE, return_value=MagicMock()) as create:
+            next(loader)
+        assert create.call_args.kwargs["loss"] is loss
+        assert create.call_args.kwargs["levers"] is levers
 
     def test_passes_context_metrics_flag(self):
         loader = _make_loader(["a", "b"], batch_size=2, context_metrics=True)
