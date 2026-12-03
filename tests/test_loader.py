@@ -22,7 +22,7 @@ from energnn.graph import GraphStructure
 from tensio.graphs import TensioInputStructure, TensioOutputStructure
 from tensio.training.actor import TensioProblemRay
 from tensio.training.batch import BatchInitError, TensioProblemBatch
-from tensio.process import LeverParameters, LossParameters
+from tensio.process import LeverParameters, LossParameters, SimulationParameters
 from tensio.training.loader import TensioProblemLoader
 from tensio.training.sources import FeatureStoreSource
 
@@ -190,19 +190,21 @@ class TestNext:
         assert all(s.feature_store_cfg is _FS_CFG for s in sources)
         assert kw["jit_pad_shapes"] == loader.jit_pad_shapes
         assert kw["context_metrics"] is False
-        assert kw["lever_parameters"] is None and kw["loss_parameters"] is None  # the instances keep their own
+        # the instances keep their own
+        assert kw["lever_parameters"] is None and kw["simulation_parameters"] is None and kw["loss_parameters"] is None
 
     def test_passes_run_parameters(self):
-        """The run's lever and loss parameters go to the batch creator as they are, for the actors to use them
-        at load."""
-        lever_parameters, loss_parameters = LeverParameters(shunts={"beta": 2.0}), LossParameters(lambda_j=0.5)
-        loader = _make_loader(["a", "b"], batch_size=2, lever_parameters=lever_parameters,
-                              loss_parameters=loss_parameters)
+        """The run's parameters, those of the three blocks, go to the batch creator as they are, for the
+        actors to use them at load."""
+        run = {"lever_parameters": LeverParameters(shunts={"beta": 2.0}),
+               "simulation_parameters": SimulationParameters(retreat_scale=0.1),
+               "loss_parameters": LossParameters(lambda_j=0.5)}
+        loader = _make_loader(["a", "b"], batch_size=2, **run)
         iter(loader)
         with patch.object(TensioProblemBatch, _CREATE, return_value=MagicMock()) as create:
             next(loader)
-        assert create.call_args.kwargs["lever_parameters"] is lever_parameters
-        assert create.call_args.kwargs["loss_parameters"] is loss_parameters
+        for name, parameters in run.items():
+            assert create.call_args.kwargs[name] is parameters, name
 
     def test_passes_context_metrics_flag(self):
         loader = _make_loader(["a", "b"], batch_size=2, context_metrics=True)

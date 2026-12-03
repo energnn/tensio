@@ -34,7 +34,6 @@ import pandas as pd
 import pypowsybl.network as pn
 
 from ..jit_padding import as_scalar, pad1d, target_len
-from ..simulation import run_simulation
 from .parameters import LossParameters
 from .selection import LossSelection, MonitoredElements
 
@@ -76,12 +75,12 @@ SCORE_TERMS = ("line_overflow_score", "twt_overflow_score", "bus_voltage_score",
 
 class Loss:
     """The loss of a network, the last of the objective's three blocks: over the monitored elements (lines,
-    2WTs and buses of the optimised voltage levels), after the AC load flow.
+    2WTs and buses of the optimised voltage levels), read on the network the simulation solved.
 
     ``score = λ_i·(line + twt current overload) + λ_v·bus voltage dead-band + λ_j·(line + twt Joule losses)``,
     its terms defined once above (shared with the gradient). Lower is better. With
     ``step_with_metrics=True`` it also returns the per-term breakdown and the monitoring metrics (violation counts,
-    extreme values, total losses: :func:`~tensio.process.objective.loss.metrics.monitoring_metrics`) of the same load flow.
+    extreme values, total losses: :func:`~tensio.process.objective.loss.metrics.monitoring_metrics`) of the same state.
 
     It holds the two halves of its description, tied to the network: the tables its
     :class:`~tensio.process.objective.loss.selection.LossSelection` chose (``lines_to_optimize``,
@@ -124,36 +123,20 @@ class Loss:
             raise TypeError(f"Expected LossParameters, got {parameters!r}")
         self._parameters = parameters
 
-    def __call__(
-        self,
-        network: pn.Network,
-        step_with_metrics: bool = False,
-        precomputed_converged: bool | None = None,
-        report_node=None
-    ) -> tuple[float, dict]:
-        """Run an AC load-flow and evaluate the objective on *network*.
+    def __call__(self, network: pn.Network, step_with_metrics: bool = False) -> tuple[float, dict]:
+        """Evaluate the loss on *network* as the simulation left it: no load flow is run here.
 
         Args:
-            network:               Network to evaluate (mutated in-place by the load-flow).
-            step_with_metrics:     If True, return a populated info dict; otherwise return ``{}``.
-            precomputed_converged: If not None, skip the load-flow entirely and use this
-                                   convergence flag (caller has already run an LF, e.g.
-                                   via the async path, and set the working variant).
-            report_node: Optional pypowsybl ``ReportNode`` to capture the load-flow's OLF
-                trace (outer-loop / Newton-Raphson messages), e.g. to diagnose divergence.
+            network:           The solved network to read.
+            step_with_metrics: If True, return a populated info dict; otherwise return ``{}``.
 
         Returns:
-            ``(score, infos)`` where ``infos`` contains (when ``step_with_metrics=True``):
-            ``converged``, ``score``, per-term scores, and ``"other"`` with
-            raw physical monitoring metrics.
+            ``(score, infos)`` where ``infos`` contains (when ``step_with_metrics=True``) ``score``, the
+            per-term scores, and ``"other"`` with the raw physical monitoring metrics. Whether the load flow
+            converged is the simulation's to tell: a diverged state reads NaN outputs, which the terms
+            leave out, so its score alone looks like a perfect one.
         """
-        # 1. Run an AC simulation (unless caller already did and passed the result).
-        if precomputed_converged is None:
-            converged = run_simulation(network, report_node=report_node)
-        else:
-            converged = precomputed_converged
-
-        # 2. The loss terms over the monitored outputs (the gradient's own definition).
+        # The loss terms over the monitored outputs (the gradient's own definition).
         v, lines, twt = self.read_outputs(network)
         terms = {
             "line_overflow_score": self._current(lines, self.lines_to_optimize),
@@ -168,22 +151,11 @@ class Loss:
             + self.parameters.lambda_j * (terms["line_joule_score"] + terms["twt_joule_score"])
         )
 
-        if step_with_metrics:
-            from .metrics import monitoring_metrics  # it imports this module's terms
+        if not step_with_metrics:
+            return score, {}
+        from .metrics import monitoring_metrics  # it imports this module's terms
 
-            infos = {
-                "converged": converged,
-                **terms,
-                "score": score,
-                "other": monitoring_metrics(self, v, lines, twt),
-            }
-        else:
-            # Always surface convergence (a cheap bool) even on the light path, so
-            # callers (e.g. the descent loop) can detect and reject a step whose
-            # load-flow diverged — otherwise the nansum-based score silently
-            # collapses a diverged state to 0.0 and looks like a perfect solution.
-            infos = {"converged": converged}
-        return score, infos
+        return score, {**terms, "score": score, "other": monitoring_metrics(self, v, lines, twt)}
 
     def read_outputs(self, network: pn.Network) -> tuple[np.ndarray, pd.DataFrame, pd.DataFrame]:
         """The monitored outputs at the solved state: bus voltages (kV), line and 2WT currents (A) and

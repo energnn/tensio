@@ -4,10 +4,12 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-"""The gradient of the objective with respect to a decision: the chain rule over the same three operations
-as the score (:mod:`.score`), each differentiated where it lives — JAX autodiff of the loss
-(:func:`~tensio.process.objective.loss.output_cotangents`), pypowsybl ``run_adjoint`` for the AC power flow
-(:mod:`.simulation.adjoint`) and JAX autodiff of each lever family's relaxation (:mod:`.levers.relaxation`).
+"""The gradient of the objective with respect to a decision: the chain rule over the same three blocks as
+the score (:mod:`.score`), run backward and each differentiated where it lives — JAX autodiff of the loss
+(:func:`~tensio.process.objective.loss.output_cotangents`), the simulation's adjoint, pypowsybl
+``run_adjoint`` for the AC power flow (:meth:`Simulation.adjoint
+<tensio.process.objective.simulation.Simulation.adjoint>`), and JAX autodiff of each lever family's
+relaxation (:mod:`.levers.relaxation`).
 
 The chain rule is split at the physics. The forward is an eager read of the raw monitored outputs
 ``y = (v, i1, i2, p1, p2)`` at the converged state; the jitted autodiff of the pure-JAX
@@ -27,12 +29,9 @@ An on/off lever switches by a finite jump, which its local slope misjudges. With
 set, the levers a step of that size would switch are switched for real, all together, and the gradient at
 that trial state corrects theirs (:func:`_look_ahead`).
 
-:func:`retreat_gradient` is the surrogate used when the load flow diverges and no real gradient exists.
-
-Under the SGD update ``decision -= lr·grad``, returning ``grad = scale·decision`` moves the decision
-toward the zero decision (all zeros: the network's own lever state, a feasible reference) instead of
-dead-ending on a diverged operating point. This is what lets a descent — or a training step — continue past a member
-whose physics blew up.
+When the load flow diverges there is no operating point to linearise about and :func:`decision_gradient`
+raises: the simulation then sends back its retreat toward the zero decision instead
+(:meth:`Simulation.retreat_gradient <tensio.process.objective.simulation.Simulation.retreat_gradient>`).
 
 A LIBRARY capability, not a descent-loop-only one: a descent loop still catches divergence and calls this, but now the gradient
 methods (``TensioProblem.get_gradient`` and, through it, the batch actors the trainer drives) can return a
@@ -44,13 +43,11 @@ import copy
 import logging
 
 import numpy as np
-from energnn.graph import Graph
 from pypowsybl.sensitivity import SensitivityVariableType
 
 from .levers.relaxation import binary_grad_delta, decision_space_gradient, linear_grad_delta
 from .loss.loss import _loss_cotangents_jit, output_cotangents
 from .score import ensure_solved
-from .simulation.adjoint import run_adjoint_fused
 
 logger = logging.getLogger("tensio")  # share the "tensio" logger like the rest of the package
 
@@ -98,14 +95,14 @@ def decision_gradient(process, decision):
     families = [f for f in process.families if len(f.df)]  # an empty family has nothing to differentiate
     if not families:
         return grad
-    obj, network = process.loss, process.network
+    obj, network, simulation = process.loss, process.network, process.simulation
     pad = getattr(process, "jit_pad_shapes", None) or {}
 
     # The physics runs EAGERLY (pypowsybl) and only ARRAYS enter jax, so the network is never captured in
     # a jax closure: the trace is stable across steps (no host-RAM leak) and every jit is cache-reused.
     # Chain rule: ybar = dL/dy; theta = Sᵀ·ybar (run_adjoint); grad_delta = (dp_phys/ddelta)ᵀ·theta + prior.
     ybar = output_cotangents(obj, network, pad)
-    thetas = run_adjoint_fused(
+    thetas = simulation.adjoint(
         network, obj.bus_to_optimize.index, obj.lines_to_optimize.index.append(obj.twt_to_optimize.index),
         [(f.name, f.variable_type, f.df.index.to_list()) for f in families], ybar)
     adjoint_families = [(f.name, f.variable_type, f.df.index.to_list()) for f in families]
@@ -161,7 +158,7 @@ def _look_ahead(process, decision, grad, families, adjoint_families, specs, thet
         return {}
 
     loss, network = process.loss, process.network
-    current_score = loss(network=network, precomputed_converged=True)[0]
+    current_score = loss(network)[0]
     trial = copy.deepcopy(decision)
     for f, (candidates, _on, ahead) in switching.items():
         values = np.asarray(trial.hyper_edge_sets[f.key].feature_array).copy()
@@ -176,9 +173,9 @@ def _look_ahead(process, decision, grad, families, adjoint_families, specs, thet
     if not converged:
         return {f: np.where(candidates, -thetas[f.name], thetas[f.name]) for f, (candidates, _, _) in switching.items()}
 
-    rise = loss(network=network, precomputed_converged=True)[0] - current_score
+    rise = loss(network)[0] - current_score
     pad = getattr(process, "jit_pad_shapes", None) or {}
-    trial_thetas = run_adjoint_fused(
+    trial_thetas = process.simulation.adjoint(
         network, loss.bus_to_optimize.index, loss.lines_to_optimize.index.append(loss.twt_to_optimize.index),
         adjoint_families, output_cotangents(loss, network, pad))
 
@@ -194,14 +191,3 @@ def _look_ahead(process, decision, grad, families, adjoint_families, specs, thet
     logger.debug("look-ahead: %d lever(s) about to switch, trial score %+.4g", sum(int(c.sum()) for c, _, _ in switching.values()), rise)
     return corrected
 
-
-def retreat_gradient(decision: Graph, scale: float = 1.0) -> Graph:
-    """Surrogate gradient ``scale·decision`` that retreats *decision* toward the zero decision.
-
-    The effective retreat step is ``lr·scale·decision``: with ``lr·scale = 1`` it steps all the way to
-    zero (more overshoots it), and *scale* tunes that independently of the learning rate.
-    """
-    grad = copy.deepcopy(decision)
-    for hes in grad.hyper_edge_sets.values():
-        hes.feature_array = scale * np.asarray(hes.feature_array, dtype=float)
-    return grad

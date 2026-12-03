@@ -12,7 +12,7 @@ import logging
 import ray
 
 from ..problem import TensioProblem
-from ..process import LeverParameters, LossParameters
+from ..process import LeverParameters, LossParameters, SimulationParameters
 from .sources import InitResult
 
 logger = logging.getLogger("tensio")
@@ -50,17 +50,21 @@ class TensioProblemRay(TensioProblem):
 
     def initialize(self, *, source, jit_pad_shapes: dict | None = None,
                    lever_parameters: LeverParameters | None = None,
+                   simulation_parameters: SimulationParameters | None = None,
                    loss_parameters: LossParameters | None = None) -> InitResult:
         """Load this actor's problem from *source* (a :mod:`tensio.training.sources` source: raw files, a saved
         instance or a feature-store download). A failure is returned, not raised, so the batch can drop this member
         and keep the others. A diverged member yields a retreat gradient toward the zero decision instead of
         raising (:meth:`~tensio.process.TensioProcess.get_gradient`), so batch.get_gradient never crashes on it.
         *jit_pad_shapes* are the dataset-wide padding targets of the gradient's jits (compile once).
-        *lever_parameters* and *loss_parameters* are the run's, used in place of the source's own
+        *lever_parameters*, *simulation_parameters* and *loss_parameters* are the run's, used in place of the
+        source's own
         (:meth:`~tensio.process.TensioProcess.use_parameters`); ``None`` keeps the source's."""
         try:
             problem = source.load(self)
-            problem.process.use_parameters(lever_parameters=lever_parameters, loss_parameters=loss_parameters)
+            problem.process.use_parameters(lever_parameters=lever_parameters,
+                                           simulation_parameters=simulation_parameters,
+                                           loss_parameters=loss_parameters)
         except Exception as e:
             logger.exception("actor failed to load '%s': %s", source.label, e)
             return InitResult(False, source.label, type(e).__name__, str(e))

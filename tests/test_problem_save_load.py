@@ -32,7 +32,7 @@ from omegaconf import DictConfig
 
 from tensio.problem import TensioProblem
 from tensio.problem_io import CODE_VERSION, FORMAT_NAME
-from tensio.process import LeverParameters, LossParameters, TensioProcess
+from tensio.process import LeverParameters, LossParameters, SimulationParameters, TensioProcess
 from tests.from_files import problem_from_files
 
 _CFG = DictConfig({
@@ -325,8 +325,11 @@ def test_save_load_round_trip(problem: TensioProblem, tmp_path, iidm_format: str
     run = TensioProblem.load(
         path=str(out),
         lever_parameters=LeverParameters(shunts={"beta": 2.0}, generators={"delta_factor": 0.02}),
+        simulation_parameters=SimulationParameters(retreat_scale=0.5),
         loss_parameters=LossParameters(lambda_j=0.5))
     assert run.process.loss.parameters == LossParameters(lambda_j=0.5)  # defaults included
+    assert run.process.simulation.parameters == SimulationParameters(retreat_scale=0.5)
+    assert loaded.process.simulation.parameters == problem.process.simulation.parameters
     assert run.process.controllable_shunts.parameters.beta == pytest.approx(2.0)
     assert run.process.controllable_shunts.parameters.delta_factor == pytest.approx(1.0)  # the default, not the saved 0.2
     assert run.process.controllable_generators.parameters.delta_factor == pytest.approx(0.02)
@@ -344,9 +347,9 @@ def test_use_parameters_invalidates_the_cached_load_flow(ieee118_problem) -> Non
     process = ieee118_problem.process
     zero_decision, _ = ieee118_problem.get_zero_decision()
     ieee118_problem.get_score(decision=zero_decision)
-    assert process._solved_key is not None
+    assert process.simulation.solved_at is not None
     process.use_parameters(lever_parameters=process.levers.parameters)  # its own: the problem is left as it was
-    assert process._solved_key is None
+    assert process.simulation.solved_at is None
 
 
 def test_batch_loads_two_topologies(ieee118_problem, ieee300_problem, tmp_path, actor_pool) -> None:

@@ -13,7 +13,7 @@ from energnn.graph import Graph, GraphShape, collate_graphs, max_shape
 from energnn.problem import ProblemBatch
 
 from ..graphs import TensioGraphs
-from ..process import LeverParameters, LossParameters
+from ..process import LeverParameters, LossParameters, SimulationParameters
 from .actor import TensioActorPool
 from .collation import normalize_shape, pad_for_collation, split
 from .lever_metrics import aggregate_switching_counts
@@ -102,6 +102,7 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
         jit_pad_shapes: dict | None = None,
         context_metrics: bool = False,
         lever_parameters: LeverParameters | None = None,
+        simulation_parameters: SimulationParameters | None = None,
         loss_parameters: LossParameters | None = None,
     ) -> "TensioProblemBatch":
         """The batch of *sources*, each loaded by its own actor, the first ``len(sources)`` of *actor_pool*
@@ -117,9 +118,11 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
         :param context_metrics: Whether ``get_context(step_with_metrics=True)`` returns full context stats.
         :param lever_parameters: How a decision moves the levers, which every member uses in place of its
             own, e.g. ``LeverParameters(shunts={"beta": 2.0})``; ``None`` keeps each member's.
+        :param simulation_parameters: The parameters of the simulation, which every member uses in place of
+            its own, e.g. ``SimulationParameters(retreat_scale=0.1)``; ``None`` keeps each member's.
         :param loss_parameters: The dead-bands and weights of the loss, which every member uses in place of
-            its own, e.g. ``LossParameters(lambda_j=0.5)``; ``None`` keeps each member's. Both replace all
-            of a member's parameters; a member keeps its own selections
+            its own, e.g. ``LossParameters(lambda_j=0.5)``; ``None`` keeps each member's. Each replaces all
+            of a member's parameters for its block; a member keeps its own selections
             (:meth:`~tensio.process.TensioProcess.use_parameters`).
         :raises ValueError: If *actor_pool* has fewer actors than there are sources.
         """
@@ -129,6 +132,7 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
         actors = actor_pool.actors[: len(sources)]
         results = ray.get([actor.initialize.remote(source=source, jit_pad_shapes=jit_pad_shapes,
                                                    lever_parameters=lever_parameters,
+                                                   simulation_parameters=simulation_parameters,
                                                    loss_parameters=loss_parameters)
                            for actor, source in zip(actors, sources)])
         failures = [result for result in results if not result.success]

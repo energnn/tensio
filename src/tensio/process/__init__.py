@@ -7,9 +7,10 @@
 """The process: the network and its objective (:mod:`tensio.process.objective`: levers, simulation, loss,
 their score and its gradient).
 
-The levers and the loss, the two blocks around the simulation, are each described in two halves: a selection,
-fixed when a problem is created (:class:`LeverSelection`, :class:`LossSelection`), and parameters, which a run
-may still change (:class:`LeverParameters`, :class:`LossParameters`)."""
+The objective is a chain of three blocks, :class:`Levers`, :class:`Simulation` and :class:`Loss`, described
+alike: a selection, fixed when a problem is created (:class:`LeverSelection`, :class:`LossSelection`; the
+simulation has none, it solves the whole network), and parameters, which a run may still change
+(:class:`LeverParameters`, :class:`SimulationParameters`, :class:`LossParameters`)."""
 from .objective.levers import (
     FAMILIES,
     BinaryLeverParameters,
@@ -23,8 +24,10 @@ from .objective.levers import (
     LeverSelection,
 )
 from .objective.loss import Loss, LossParameters, LossSelection
+from .objective.simulation import Simulation, SimulationParameters
 from .process import TensioProcess
 
 __all__ = ["TensioProcess", "ControllableShunts", "ControllableLines", "ControllableSecondaryVoltageControlZones", "Loss",
            "ControllableGenerators", "FAMILIES", "Levers", "LeverSelection", "LeverParameters",
-           "BinaryLeverParameters", "ContinuousLeverParameters", "LossSelection", "LossParameters"]
+           "BinaryLeverParameters", "ContinuousLeverParameters", "LossSelection", "LossParameters",
+           "Simulation", "SimulationParameters"]

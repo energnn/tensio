@@ -8,7 +8,7 @@
 
 * ``metadata.json`` — what the instance is, readable on its own (:func:`read_metadata`);
 * ``network.biidm`` — the prepared network (binary IIDM by default);
-* ``state.pkl`` — the loss, the lever families and the context graph.
+* ``state.pkl`` — the lever families, the simulation's parameters, the loss and the context graph.
 
 The zero decision is not stored: it is re-derived from the context. Instances written before version 4 are
 still read.
@@ -36,6 +36,8 @@ from .process import (
     Levers,
     Loss,
     LossParameters,
+    Simulation,
+    SimulationParameters,
     TensioProcess,
 )
 from .process.objective.levers.preparation import set_missing_regulated_sides
@@ -60,6 +62,8 @@ FORMAT_NAME = "tensio-instance"
 #: Where the loss is stored in ``state.pkl``: the key it was saved under before it was renamed. The lever
 #: families are stored under their ``key``.
 _LOSS_STATE_KEY = "objective_function"
+#: Where the simulation's parameters are stored. An instance saved before them has none: it takes the defaults.
+_SIMULATION_STATE_KEY = "simulation"
 
 #: The names the format gives the two factors of a family's parameters, by family ``key``; its other
 #: parameters are stored under their own name.
@@ -194,6 +198,7 @@ def write_instance(path: str, *, process: TensioProcess, context: Graph, metadat
     state = {
         _LOSS_STATE_KEY: _loss_state(process.loss),
         **{family.key: _family_state(family) for family in process.families},
+        _SIMULATION_STATE_KEY: asdict(process.simulation.parameters),
         "context": context,
     }
 
@@ -301,7 +306,9 @@ def _read_dir(path: str) -> tuple[TensioProcess, Graph, object]:
     zones = levers.controllable_secondary_voltage_control_zones
     if not hasattr(zones, "pilot_nominal_v"):  # instances saved before it was stored
         zones.pilot_nominal_v = zones.nominal_voltages(network)
-    process = TensioProcess(network=network, levers=levers, loss=_restore_loss(state[_LOSS_STATE_KEY]))
+    simulation = Simulation(SimulationParameters(**state.get(_SIMULATION_STATE_KEY, {})))
+    process = TensioProcess(network=network, levers=levers, simulation=simulation,
+                            loss=_restore_loss(state[_LOSS_STATE_KEY]))
     # Instances saved before context persistence do not carry this key. Rebuild only for those legacy
     # instances; current instances retain the graph exactly as it was produced at build time.
     context = state.get("context")

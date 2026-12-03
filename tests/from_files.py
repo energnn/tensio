@@ -5,14 +5,22 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 """The test problems, from their files: a network file, the CSVs that list its levers
-(:meth:`LeverSelection.from_csv <tensio.process.LeverSelection.from_csv>`) and the ``problem`` config, whose
-``levers`` and ``loss`` sections each hold a ``selection`` and ``parameters``."""
+(:meth:`LeverSelection.from_csv <tensio.process.LeverSelection.from_csv>`) and the ``problem`` config, with one
+section per block of the objective (``levers``, ``simulation``, ``loss``), each holding its ``selection`` and
+its ``parameters``."""
 from collections.abc import Mapping
 
 import pypowsybl.network as pn
 
 from tensio.problem import TensioProblem
-from tensio.process import LeverParameters, LeverSelection, LossParameters, LossSelection, TensioProcess
+from tensio.process import (
+    LeverParameters,
+    LeverSelection,
+    LossParameters,
+    LossSelection,
+    SimulationParameters,
+    TensioProcess,
+)
 from tensio.training.sources import FileSource
 
 
@@ -24,6 +32,10 @@ def lever_parameters(cfg: Mapping | None = None) -> LeverParameters:
     return LeverParameters(**_section(cfg, "levers", "parameters"))
 
 
+def simulation_parameters(cfg: Mapping | None = None) -> SimulationParameters:
+    return SimulationParameters(**_section(cfg, "simulation", "parameters"))
+
+
 def loss_selection(cfg: Mapping | None = None) -> LossSelection:
     return LossSelection(**_section(cfg, "loss", "selection"))
 
@@ -32,11 +44,17 @@ def loss_parameters(cfg: Mapping | None = None) -> LossParameters:
     return LossParameters(**_section(cfg, "loss", "parameters"))
 
 
+def run_parameters(cfg: Mapping | None = None) -> dict:
+    """The parameters of the three blocks in *cfg*: what a run gives the loader and ``TensioProblem.load``."""
+    return {"lever_parameters": lever_parameters(cfg), "simulation_parameters": simulation_parameters(cfg),
+            "loss_parameters": loss_parameters(cfg)}
+
+
 def descriptions(cfg: Mapping | None = None, **lever_paths) -> dict:
-    """The four descriptions of a problem, as the keyword arguments of ``TensioProblem.create``: the lever
-    selection from the CSVs, the three others from *cfg*."""
-    return {"lever_selection": LeverSelection.from_csv(**lever_paths), "lever_parameters": lever_parameters(cfg),
-            "loss_selection": loss_selection(cfg), "loss_parameters": loss_parameters(cfg)}
+    """The descriptions of a problem, as the keyword arguments of ``TensioProblem.create``: the lever
+    selection from the CSVs, the others from *cfg*."""
+    return {"lever_selection": LeverSelection.from_csv(**lever_paths), "loss_selection": loss_selection(cfg),
+            **run_parameters(cfg)}
 
 
 def process_from_files(*, network_path: str, cfg: Mapping | None = None, **lever_paths) -> TensioProcess:

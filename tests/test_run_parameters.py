@@ -11,7 +11,7 @@ import numpy as np
 import orbax.checkpoint as ocp
 import pytest
 
-from tensio.process import LeverParameters, LossParameters
+from tensio.process import LeverParameters, LossParameters, SimulationParameters
 from tensio.training.run_parameters import (
     parameters_from,
     read_run_parameters,
@@ -20,20 +20,22 @@ from tensio.training.run_parameters import (
 )
 
 
-def _run():
-    return (LeverParameters(shunts={"beta": 2.0, "max_logit": float("inf")}, generators={"delta_factor": 0.02}),
-            LossParameters(lambda_j=0.5, epsilon_v=0.1))
+def _run() -> dict:
+    return {"lever_parameters": LeverParameters(shunts={"beta": 2.0, "max_logit": float("inf")},
+                                                generators={"delta_factor": 0.02}),
+            "simulation_parameters": SimulationParameters(retreat_scale=0.1),
+            "loss_parameters": LossParameters(lambda_j=0.5, epsilon_v=0.1)}
 
 
 def test_run_parameters_round_trip() -> None:
     """Every parameter survives as plain JSON data, under the name of its block and of its family."""
-    lever_parameters, loss_parameters = _run()
-    parameters = json.loads(json.dumps(run_parameters(lever_parameters=lever_parameters,
-                                                      loss_parameters=loss_parameters)))
-    assert set(parameters) == {"levers", "loss"}
+    run = _run()
+    parameters = json.loads(json.dumps(run_parameters(**run)))
+    assert set(parameters) == {"levers", "simulation", "loss"}
     assert set(parameters["levers"]) == {"shunts", "lines", "zones", "generators"}
     assert parameters["levers"]["shunts"]["max_logit"] == float("inf")
-    assert parameters_from(parameters) == (lever_parameters, loss_parameters)
+    assert parameters["simulation"] == {"retreat_scale": 0.1}
+    assert parameters_from(parameters) == run
 
 
 def test_run_parameters_of_an_earlier_version_are_refused() -> None:
@@ -45,17 +47,16 @@ def test_run_parameters_of_an_earlier_version_are_refused() -> None:
 def test_checkpoints_carry_run_parameters(tmp_path) -> None:
     """Every checkpoint saved as energnn's Trainer does carries the run parameters in its own directory,
     still restores, and a manager opened later on that directory reads them back."""
-    lever_parameters, loss_parameters = _run()
+    run = _run()
     data = {"model": {"w": np.arange(3.0)}, "step": 7, "score": 1.5}
-    manager = save_run_parameters(ocp.CheckpointManager(tmp_path / "run"), lever_parameters=lever_parameters,
-                                  loss_parameters=loss_parameters)
+    manager = save_run_parameters(ocp.CheckpointManager(tmp_path / "run"), **run)
     manager.save(7, args=ocp.args.StandardSave(data))
     manager.wait_until_finished()
     assert "tensio" in json.loads((tmp_path / "run" / "7" / "_CHECKPOINT_METADATA").read_text())["custom_metadata"]
 
     later = ocp.CheckpointManager(tmp_path / "run")
     np.testing.assert_array_equal(later.restore(7, args=ocp.args.StandardRestore(data))["model"]["w"], np.arange(3.0))
-    assert read_run_parameters(later, step=7) == (lever_parameters, loss_parameters)
+    assert read_run_parameters(later, step=7) == run
 
 
 def test_checkpoint_without_run_parameters(tmp_path) -> None:

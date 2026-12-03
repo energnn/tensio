@@ -11,8 +11,9 @@ and the one a converging batch test never exercises, so it is pinned here direct
 network (divergence is forced by stubbing the process, but the decision / zero graphs and a real
 successful gradient are the network's own):
 
-* ``TensioProblem.get_gradient`` turns a raised gradient into ``scale·(decision - zero)``, by default toward
-  the ZERO decision with coefficient 0.01;
+* ``TensioProblem.get_gradient`` turns a raised gradient into the simulation's retreat,
+  ``retreat_scale·(decision - zero)``, toward the ZERO decision, with the coefficient of its
+  ``SimulationParameters``, 0.01 by default;
 * ``get_score`` on a decision whose injection raises scores NaN instead of raising.
 """
 import copy
@@ -23,6 +24,7 @@ import pytest
 from omegaconf import DictConfig
 
 from tensio.problem import TensioProblem
+from tensio.process import SimulationParameters
 from tensio.process import process as process_module
 from tests.from_files import problem_from_files
 
@@ -93,6 +95,26 @@ def test_gradient_failure_is_logged_without_metrics(problem, diverge, caplog):
     with caplog.at_level("WARNING", logger="tensio"):
         problem.get_gradient(decision=dec)
     assert str(_DIVERGE) in caplog.text
+
+
+def test_retreat_scale_is_a_parameter_of_the_simulation(problem, diverge):
+    """The retreat is what the simulation sends back without an operating point: its scale is the
+    simulation's parameter, which a run may replace."""
+    dec = _perturbed_decision(problem)
+    process = problem.process
+    saved = process.simulation.parameters
+    assert saved == SimulationParameters() and saved.retreat_scale == 0.01
+    diverge()
+    try:
+        process.use_parameters(simulation_parameters=SimulationParameters(retreat_scale=0.5))
+        grad, _ = problem.get_gradient(decision=dec)
+        for key in grad.hyper_edge_sets:
+            np.testing.assert_allclose(np.asarray(grad.hyper_edge_sets[key].feature_array),
+                                       0.5 * np.asarray(dec.hyper_edge_sets[key].feature_array), rtol=1e-6)
+        with pytest.raises(TypeError, match="SimulationParameters"):
+            process.use_parameters(simulation_parameters={"retreat_scale": 0.5})
+    finally:
+        process.use_parameters(simulation_parameters=saved)
 
 
 def test_gradient_info_has_timings(problem):

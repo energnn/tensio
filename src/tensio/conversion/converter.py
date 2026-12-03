@@ -169,7 +169,7 @@ CONVERTER_CONFIG = {
         operational_limit_features=("current_limit1", "current_limit2", "has_current_limit1", "has_current_limit2"),
     ),
     # The decision-side hyper-edge sets: names must match TensioOutputStructure and the keys
-    # read by TensioProcess._inject_decision.
+    # read by Levers.inject_decision.
     "controllable_shunts": ControllableShuntCompensators(),
     "controllable_lines": ControllableLines(),
     "controllable_secondary_voltage_control_zones": ControllableZones(),

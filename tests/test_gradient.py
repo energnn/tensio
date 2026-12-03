@@ -26,7 +26,7 @@ from omegaconf import DictConfig
 
 from tensio.problem import TensioProblem
 from tensio.process.objective.gradient import decision_gradient
-from tensio.process.objective.simulation import TENSIO_DEFAULT_PARAMETERS, run_simulation
+from tensio.process.objective.simulation import TENSIO_DEFAULT_PARAMETERS
 from tensio.training.batch import TensioProblemBatch
 from tests.from_files import file_source, problem_from_files
 
@@ -138,11 +138,11 @@ def test_gradient_matches_finite_difference(problem):
             scores = []
             for sign in (1, -1):
                 process.network.update_linear_shunt_compensator_sections(id=sid, b_per_section=b0 + sign * eps)
-                run_simulation(process.network)
-                scores.append(process.loss(network=process.network, precomputed_converged=True)[0])
+                process.simulation.run(process.network)
+                scores.append(process.loss(process.network)[0])
             process.network.update_linear_shunt_compensator_sections(id=sid, b_per_section=b0)
             fd_b.append((scores[0] - scores[1]) / (2 * eps))
     finally:
         TENSIO_DEFAULT_PARAMETERS.provider_parameters = saved
-        process._solved_key = None
+        process.simulation.invalidate()
     np.testing.assert_allclose(theta[on], fd_b, rtol=0.1, atol=1e-3, err_msg="shunts")

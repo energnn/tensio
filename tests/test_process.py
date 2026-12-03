@@ -354,7 +354,7 @@ class TestControllableShunts:
 
 
 class TestControllableLines:
-    """Tests for line injection via _inject_decision.
+    """Tests for line injection via ``Levers.inject_decision``.
 
     The line injection formula is: binary = (logit > 0) with logit = init_factor + delta * delta_factor.
     With init_factor=1.0 and delta_factor=1.0: logit = 1.0 + delta.
@@ -482,7 +482,7 @@ class TestGradientDescent:
 
 
 class TestControllableSecondaryVoltageControlZones:
-    """Tests for secondary voltage control zone injection via _inject_decision.
+    """Tests for secondary voltage control zone injection via ``Levers.inject_decision``.
 
     The zone injection is continuous: new_target_v = initial_target_v + delta_factor * delta,
     with delta_factor=0.01. Unlike shunts and lines, there is no binarization.

@@ -98,11 +98,13 @@ trainer:
         learning_rate: 3e-4
 
 # ---------------------------------------------------------------------------
-# Problem configuration — the two blocks around the simulation, each described in two halves:
-#   selection:  fixed when an instance is built (LeverSelection, LossSelection); the lever selection of the
-#               tests comes from their CSV files;
-#   parameters: baked into each instance at dataset-build time, and given again by the run
-#               (LeverParameters, LossParameters): TensioProblemLoader(lever_parameters=..., loss_parameters=...).
+# Problem configuration — one section per block of the objective (levers -> simulation -> loss), each
+# described alike:
+#   selection:  fixed when an instance is built (LeverSelection, LossSelection; the simulation has none); the
+#               lever selection of the tests comes from their CSV files;
+#   parameters: baked into each instance at dataset-build time, and given again by the run (LeverParameters,
+#               SimulationParameters, LossParameters):
+#               TensioProblemLoader(lever_parameters=..., simulation_parameters=..., loss_parameters=...).
 # ---------------------------------------------------------------------------
 problem:
   levers:
@@ -119,6 +121,10 @@ problem:
         init_factor: 1.0
         delta_factor: 1.1401719069583078
         beta: 1.0
+
+  simulation:
+    parameters:
+      retreat_scale: 0.01  # the gradient of a diverged load flow: retreat_scale·decision, back toward zero
 
   loss:
     selection:

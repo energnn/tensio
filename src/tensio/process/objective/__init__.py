@@ -13,6 +13,7 @@
 :mod:`.score` runs the chain forward, the score of a decision, and :mod:`.gradient` backward, its gradient:
 the chain rule over the same three (the loss's cotangents, the simulation's adjoint, the levers' relaxation).
 
-The levers and the loss are each described in two halves, named alike: a ``selection``, fixed when a problem
-is created (``LeverSelection``, ``LossSelection``), and ``parameters``, which a run may still change
-(``LeverParameters``, ``LossParameters``). All of them are re-exported by :mod:`tensio.process`."""
+Each block is an object (``Levers``, ``Simulation``, ``Loss``) and the three are described alike: a
+``selection``, fixed when a problem is created (``LeverSelection``, ``LossSelection``; the simulation has
+none, it solves the whole network), and ``parameters``, which a run may still change (``LeverParameters``,
+``SimulationParameters``, ``LossParameters``). All of them are re-exported by :mod:`tensio.process`."""
