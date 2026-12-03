@@ -4,10 +4,15 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-"""The objective of a decision and everything it is made of: the levers that turn a decision into physical
-actions (:mod:`.levers`), the AC load flow (:mod:`.simulation`), the loss over the monitored elements and its
-terms, written once for the score and the gradient (:mod:`.loss`), their chain, the score of a decision
-(:mod:`.score`), its gradient, the chain rule over the same three (:mod:`.gradient`), and the violation counts and monitoring metrics of a solved state (:mod:`.metrics`).
-Two helpers of the loss sit beside them: which elements it monitors (:mod:`.selection`) and the reduction
-injections that keep a branch out of the score (:mod:`.fictitious`). ``Loss`` and ``Levers`` are re-exported
-by :mod:`tensio.process`."""
+"""The objective of a decision, a chain of three blocks, each its own package:
+
+* :mod:`.levers` — the levers turn a decision into physical actions on the network;
+* :mod:`.simulation` — the AC load flow solves it;
+* :mod:`.loss` — the loss reads what the solved network costs.
+
+:mod:`.score` runs the chain forward, the score of a decision, and :mod:`.gradient` backward, its gradient:
+the chain rule over the same three (the loss's cotangents, the simulation's adjoint, the levers' relaxation).
+
+The levers and the loss are each described in two halves, named alike: a ``selection``, fixed when a problem
+is created (``LeverSelection``, ``LossSelection``), and ``parameters``, which a run may still change
+(``LeverParameters``, ``LossParameters``). All of them are re-exported by :mod:`tensio.process`."""

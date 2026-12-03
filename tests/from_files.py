@@ -5,32 +5,52 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 """The test problems, from their files: a network file, the CSVs that list its levers
-(:meth:`Levers.from_csv <tensio.process.Levers.from_csv>`) and the ``problem`` config that holds the lever
-parameters and the loss."""
+(:meth:`LeverSelection.from_csv <tensio.process.LeverSelection.from_csv>`) and the ``problem`` config, whose
+``levers`` and ``loss`` sections each hold a ``selection`` and ``parameters``."""
 from collections.abc import Mapping
 
 import pypowsybl.network as pn
 
 from tensio.problem import TensioProblem
-from tensio.process import Levers, Loss, TensioProcess
-from tensio.process.objective.loss import loss_section
+from tensio.process import LeverParameters, LeverSelection, LossParameters, LossSelection, TensioProcess
 from tensio.training.sources import FileSource
 
 
+def _section(cfg: Mapping | None, block: str, half: str) -> Mapping:
+    return ((cfg or {}).get(block) or {}).get(half) or {}
+
+
+def lever_parameters(cfg: Mapping | None = None) -> LeverParameters:
+    return LeverParameters(**_section(cfg, "levers", "parameters"))
+
+
+def loss_selection(cfg: Mapping | None = None) -> LossSelection:
+    return LossSelection(**_section(cfg, "loss", "selection"))
+
+
+def loss_parameters(cfg: Mapping | None = None) -> LossParameters:
+    return LossParameters(**_section(cfg, "loss", "parameters"))
+
+
+def descriptions(cfg: Mapping | None = None, **lever_paths) -> dict:
+    """The four descriptions of a problem, as the keyword arguments of ``TensioProblem.create``: the lever
+    selection from the CSVs, the three others from *cfg*."""
+    return {"lever_selection": LeverSelection.from_csv(**lever_paths), "lever_parameters": lever_parameters(cfg),
+            "loss_selection": loss_selection(cfg), "loss_parameters": loss_parameters(cfg)}
+
+
 def process_from_files(*, network_path: str, cfg: Mapping | None = None, **lever_paths) -> TensioProcess:
-    return TensioProcess.build(network=pn.load(network_path), levers=Levers.from_csv(cfg, **lever_paths),
-                               loss=Loss(**loss_section(cfg)))
+    return TensioProcess.build(network=pn.load(network_path), **descriptions(cfg, **lever_paths))
 
 
 def problem_from_files(*, network_path: str, cfg: Mapping | None = None, **lever_paths) -> TensioProblem:
-    return TensioProblem.create(pn.load(network_path), levers=Levers.from_csv(cfg, **lever_paths),
-                                loss=Loss(**loss_section(cfg)))
+    return TensioProblem.create(pn.load(network_path), **descriptions(cfg, **lever_paths))
 
 
 def file_source(network_path: str, lines_path: str | None = None, shunts_path: str | None = None,
                 secondary_voltage_control_path: str | None = None, cfg: Mapping | None = None,
                 name: str | None = None) -> FileSource:
     """The source of the problem :func:`problem_from_files` builds, for an actor to build it."""
-    levers = Levers.from_csv(cfg, lines_path=lines_path, shunts_path=shunts_path,
-                             secondary_voltage_control_path=secondary_voltage_control_path)
-    return FileSource(network_path, levers=levers, loss=Loss(**loss_section(cfg)), name=name)
+    return FileSource(network_path, name=name, **descriptions(
+        cfg, lines_path=lines_path, shunts_path=shunts_path,
+        secondary_voltage_control_path=secondary_voltage_control_path))

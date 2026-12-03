@@ -48,7 +48,7 @@ from energnn.graph import Graph
 from pypowsybl.sensitivity import SensitivityVariableType
 
 from .levers.relaxation import binary_grad_delta, decision_space_gradient, linear_grad_delta
-from .loss import _loss_cotangents_jit, output_cotangents
+from .loss.loss import _loss_cotangents_jit, output_cotangents
 from .score import ensure_solved
 from .simulation.adjoint import run_adjoint_fused
 
@@ -147,9 +147,9 @@ def _look_ahead(process, decision, grad, families, adjoint_families, specs, thet
     """
     switching = {}
     for f in families:
-        lookahead = float(getattr(f, "lookahead", 0.0) or 0.0)
-        if not f.binary or lookahead <= 0.0:
+        if not f.binary or f.parameters.lookahead <= 0.0:
             continue
+        lookahead = float(f.parameters.lookahead)
         delta = np.asarray(decision.hyper_edge_sets[f.key].feature_array, dtype=float)[:, 0]
         ahead = delta - lookahead * np.asarray(grad.hyper_edge_sets[f.key].feature_array, dtype=float)[:, 0]
         spec = specs[f.key]

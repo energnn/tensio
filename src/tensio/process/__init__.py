@@ -5,17 +5,26 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 """The process: the network and its objective (:mod:`tensio.process.objective`: levers, simulation, loss,
-their score and its gradient)."""
+their score and its gradient).
+
+The levers and the loss, the two blocks around the simulation, are each described in two halves: a selection,
+fixed when a problem is created (:class:`LeverSelection`, :class:`LossSelection`), and parameters, which a run
+may still change (:class:`LeverParameters`, :class:`LossParameters`)."""
 from .objective.levers import (
     FAMILIES,
+    BinaryLeverParameters,
+    ContinuousLeverParameters,
     ControllableGenerators,
     ControllableLines,
     ControllableSecondaryVoltageControlZones,
     ControllableShunts,
+    LeverParameters,
     Levers,
+    LeverSelection,
 )
-from .objective.loss import Loss
+from .objective.loss import Loss, LossParameters, LossSelection
 from .process import TensioProcess
 
 __all__ = ["TensioProcess", "ControllableShunts", "ControllableLines", "ControllableSecondaryVoltageControlZones", "Loss",
-           "ControllableGenerators", "FAMILIES", "Levers"]
+           "ControllableGenerators", "FAMILIES", "Levers", "LeverSelection", "LeverParameters",
+           "BinaryLeverParameters", "ContinuousLeverParameters", "LossSelection", "LossParameters"]

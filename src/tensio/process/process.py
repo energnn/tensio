@@ -17,10 +17,12 @@ from .objective.levers import (
     ControllableLines,
     ControllableSecondaryVoltageControlZones,
     ControllableShunts,
+    LeverParameters,
     Levers,
+    LeverSelection,
 )
-from .objective.loss import Loss
-from .objective.metrics import count_violations
+from .objective.loss import Loss, LossParameters, LossSelection
+from .objective.loss.metrics import count_violations
 from .objective.score import decision_score, ensure_solved, inject_decision
 
 logger = logging.getLogger("tensio")
@@ -49,7 +51,7 @@ class TensioProcess:
     def __init__(self, network: pn.Network, loss: Loss, levers: Levers):
         self.network = network
         self.loss = loss
-        #: The levers, tied to the network (:meth:`Levers.bound`).
+        #: The levers, tied to the network (:meth:`Levers.build`).
         self.levers = levers
         # Coefficient of the retreat toward the zero decision, ``retreat_scale·decision``, that get_gradient
         # returns when the load flow at a decision diverges or raises: ONE code path for run_descent, the
@@ -87,20 +89,23 @@ class TensioProcess:
     def controllable_generators(self) -> ControllableGenerators:
         return self.levers.controllable_generators
 
-    def use_parameters(self, *, loss: Loss | None = None, levers: Levers | None = None) -> None:
-        """Take the weights of *loss* (:meth:`Loss.take_weights`) and the relaxation parameters of *levers*
-        (:meth:`Levers.take_parameters`), all of them: what a run chooses for an instance built earlier.
-        The instance keeps its own selections (the elements the loss optimises, the levers a decision
-        acts on), whatever those of *loss* and *levers*. ``None`` keeps the instance's own values."""
-        if loss is not None:
-            self.loss.take_weights(loss)
-        if levers is not None:
-            self.levers.take_parameters(levers)
+    def use_parameters(self, *, lever_parameters: LeverParameters | None = None,
+                       loss_parameters: LossParameters | None = None) -> None:
+        """Replace the parameters of the levers (:attr:`Levers.parameters`) and of the loss
+        (:attr:`Loss.parameters`), all of them: what a run chooses for an instance built earlier. The
+        instance keeps its selections (the levers a decision acts on, the elements the loss optimises),
+        which parameters cannot carry. ``None`` keeps the instance's own values."""
+        if lever_parameters is not None:
+            self.levers.parameters = lever_parameters
+        if loss_parameters is not None:
+            self.loss.parameters = loss_parameters
         # A lever parameter changes what the same decision injects: the cached operating point is stale.
         self._solved_key = None
 
     @classmethod
-    def build(cls, *, network: pn.Network, levers: Levers | None = None, loss: Loss | None = None) -> "TensioProcess":
+    def build(cls, *, network: pn.Network, lever_selection: LeverSelection | None = None,
+              lever_parameters: LeverParameters | None = None, loss_selection: LossSelection | None = None,
+              loss_parameters: LossParameters | None = None) -> "TensioProcess":
         """Build a TensioProcess from an in-memory network. Only *network* is required.
 
         The network is prepared **in place** (controllable shunts connected, secondary voltage control
@@ -109,21 +114,23 @@ class TensioProcess:
 
         Args:
             network: The pypowsybl network.
-            levers:  What a decision acts on, e.g. ``Levers(controllable_shunts=[...],
-                     delta_shunt_factor=0.5)``. ``None`` = ``Levers()``: every linear shunt compensator, every secondary voltage control zone the network carries and every
-                     voltage-regulating generator no zone drives.
-            loss:    The cost function, e.g. ``Loss(lambda_j=0.01, countries=["FR"])``. ``None`` =
-                     ``Loss()``: every line, two-winding transformer and bus of the network.
+            lever_selection:  Which elements a decision acts on. ``None`` = ``LeverSelection()``: every
+                              linear shunt compensator, every secondary voltage control zone the network
+                              carries and every voltage-regulating generator no zone drives.
+            lever_parameters: How a decision moves them. ``None`` = ``LeverParameters()``.
+            loss_selection:   Which elements the loss optimises. ``None`` = ``LossSelection()``: every
+                              line, two-winding transformer and bus of the network.
+            loss_parameters:  The dead-bands and weights of the loss. ``None`` = ``LossParameters()``.
 
-        Both are descriptions, bound to the network here (:meth:`Levers.bound`, :meth:`Loss.bound`) and
-        left untouched.
+        The four are descriptions, left untouched: :meth:`Levers.build` and :meth:`Loss.build` tie them to
+        the network.
 
         Returns:
             A fully initialised :class:`TensioProcess`.
         """
-        # The levers first: binding them prepares the network the loss then selects its elements on.
-        levers = (Levers() if levers is None else levers).bound(network)
-        return cls(network=network, levers=levers, loss=(Loss() if loss is None else loss).bound(network))
+        # The levers first: building them prepares the network the loss then selects its elements on.
+        levers = Levers.build(network, lever_selection, lever_parameters)
+        return cls(network=network, levers=levers, loss=Loss.build(network, loss_selection, loss_parameters))
 
     def extract_context(self) -> Graph:
         """Convert the current network state into a Graph context for the GNN."""

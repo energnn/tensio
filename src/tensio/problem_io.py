@@ -8,7 +8,7 @@
 
 * ``metadata.json`` — what the instance is, readable on its own (:func:`read_metadata`);
 * ``network.biidm`` — the prepared network (binary IIDM by default);
-* ``state.pkl`` — the objective, the lever families and the context graph.
+* ``state.pkl`` — the loss, the lever families and the context graph.
 
 The zero decision is not stored: it is re-derived from the context. Instances written before version 4 are
 still read.
@@ -20,6 +20,7 @@ import logging
 import os
 import pickle
 import tempfile
+from dataclasses import asdict, fields
 from importlib import metadata as importlib_metadata
 from zipfile import ZIP_DEFLATED, ZipFile, is_zipfile
 
@@ -31,11 +32,14 @@ from .process import (
     FAMILIES,
     ControllableGenerators,
     ControllableSecondaryVoltageControlZones,
+    LeverParameters,
     Levers,
     Loss,
+    LossParameters,
     TensioProcess,
 )
 from .process.objective.levers.preparation import set_missing_regulated_sides
+from .process.objective.loss import MonitoredElements
 
 logger = logging.getLogger("tensio")
 
@@ -53,13 +57,58 @@ STATE_FILE = "state.pkl"
 #: The ``format`` of a ``metadata.json``; before version 4 that file was the raw feature-store metadata.
 FORMAT_NAME = "tensio-instance"
 
-#: The serialised components of a process, by state key: its attribute name, which is also the key of
-#: their ``problem:`` config (the lever families under their ``key``).
-COMPONENTS = {"loss": Loss, **{f.key: f for f in FAMILIES}}
+#: Where the loss is stored in ``state.pkl``: the key it was saved under before it was renamed. The lever
+#: families are stored under their ``key``.
+_LOSS_STATE_KEY = "objective_function"
 
-#: Where a component is stored in ``state.pkl`` when that differs from its attribute name: the loss keeps the
-#: key it was saved under before it was renamed, so the format (and :data:`CODE_VERSION`) is unchanged.
-_STATE_KEYS = {"loss": "objective_function"}
+#: The names the format gives the two factors of a family's parameters, by family ``key``; its other
+#: parameters are stored under their own name.
+_FACTOR_NAMES = {
+    "controllable_shunts": {"init_factor": "init_shunt_factor", "delta_factor": "delta_shunt_factor"},
+    "controllable_lines": {"init_factor": "init_lines_factor", "delta_factor": "delta_lines_factor"},
+    "controllable_secondary_voltage_control_zones": {"init_factor": "init_svc_zones_factor",
+                                                     "delta_factor": "delta_svc_zones_factor"},
+    "controllable_generators": {"init_factor": "init_generators_factor", "delta_factor": "delta_generators_factor"},
+}
+
+
+def _loss_state(loss: Loss) -> dict:
+    """The loss as the format stores it: its five tables and its parameters, side by side."""
+    return {**{name: getattr(loss, name) for name in MonitoredElements._fields}, **asdict(loss.parameters)}
+
+
+def _restore_loss(state: dict) -> Loss:
+    tables = {name: state.get(name) for name in MonitoredElements._fields}
+    for excluded, kept in (("lines_excluded", "lines_to_optimize"), ("twt_excluded", "twt_to_optimize")):
+        if tables[excluded] is None:  # instances saved before the excluded branches were kept
+            tables[excluded] = tables[kept].iloc[:0]
+    return Loss(MonitoredElements(**tables),
+                LossParameters(**{field.name: state[field.name] for field in fields(LossParameters)}))
+
+
+def _family_state(family) -> dict:
+    """A lever family as the format stores it: its table and the arrays it derived from the network, as they
+    are, and its parameters side by side, the two factors under the family's own names."""
+    state = dict(family.__dict__)
+    names = _FACTOR_NAMES[family.key]
+    for name, value in asdict(state.pop("parameters")).items():
+        state[names.get(name, name)] = value
+    return state
+
+
+def _restore_family(cls: type, state: dict):
+    """Rebuild a family from its saved state, bypassing ``__init__`` so the restore of its table and arrays
+    is exact. A parameter the instance was saved before takes its default; attributes an older version saved
+    and this one no longer uses are carried along, unread."""
+    state = dict(state)
+    names = _FACTOR_NAMES[cls.key]
+    default = getattr(LeverParameters(), cls.name)
+    saved = {field.name: state.pop(names.get(field.name, field.name)) for field in fields(default)
+             if names.get(field.name, field.name) in state}
+    family = cls.__new__(cls)
+    family.__dict__.update(state)
+    family.parameters = type(default)(**{**asdict(default), **saved})
+    return family
 
 
 # ---- Version 1 compatibility: delete this block and its call in _read_dir once every stored instance has been
@@ -99,21 +148,13 @@ def _upgrade_v2(state: dict, path: str) -> dict:
         logger.warning("Reading version %d instance(s) (e.g. %r) saved before the generator voltage setpoint "
                        "levers: they load with none, their context rebuilt. Re-build them as version %d to "
                        "control generators.", state["meta"]["code_version"], path, CODE_VERSION)
-    state[ControllableGenerators.key] = dict(ControllableGenerators(
+    state[ControllableGenerators.key] = _family_state(ControllableGenerators(
         df=pd.DataFrame({"target_v": pd.Series(dtype=float), "voltage_regulator_on": pd.Series(dtype=bool),
                          "regulated_bus_id": pd.Series(dtype=str), "voltage_level_id": pd.Series(dtype=str)}
-                        ).rename_axis("id")).__dict__)
+                        ).rename_axis("id")))
     state["context"] = None
     return state
 # ---- end of version 2 compatibility
-
-
-def _restore_component(cls: type, state: dict) -> object:
-    """Rebuild a component from its saved instance dict, bypassing ``__init__`` so the restore is exact.
-    Attributes an older version saved and this one no longer uses are carried along, unread."""
-    instance = cls.__new__(cls)
-    instance.__dict__.update(state)
-    return instance
 
 
 def _tensio_version() -> str | None:
@@ -151,7 +192,8 @@ def write_instance(path: str, *, process: TensioProcess, context: Graph, metadat
     description = json.dumps(
         instance_metadata(process=process, metadata=metadata, iidm_format=fmt, network_file=network_file), indent=4)
     state = {
-        **{_STATE_KEYS.get(key, key): dict(getattr(process, key).__dict__) for key in COMPONENTS},
+        _LOSS_STATE_KEY: _loss_state(process.loss),
+        **{family.key: _family_state(family) for family in process.families},
         "context": context,
     }
 
@@ -255,12 +297,11 @@ def _read_dir(path: str) -> tuple[TensioProcess, Graph, object]:
     network = pn.load(os.path.join(path, meta["network_file"]))
     # TODO: remove once pypowsybl reads a ratio tap changer without a regulated side again (1.17.0 per-unit regression).
     set_missing_regulated_sides(network)  # instances prepared before this step was part of the preparation
-    components = {key: _restore_component(cls, state[_STATE_KEYS.get(key, key)]) for key, cls in COMPONENTS.items()}
-    zones = components[ControllableSecondaryVoltageControlZones.key]
+    levers = Levers(_restore_family(family, state[family.key]) for family in FAMILIES)
+    zones = levers.controllable_secondary_voltage_control_zones
     if not hasattr(zones, "pilot_nominal_v"):  # instances saved before it was stored
         zones.pilot_nominal_v = zones.nominal_voltages(network)
-    process = TensioProcess(network=network, loss=components["loss"],
-                            levers=Levers.from_families(*(components[family.key] for family in FAMILIES)))
+    process = TensioProcess(network=network, levers=levers, loss=_restore_loss(state[_LOSS_STATE_KEY]))
     # Instances saved before context persistence do not carry this key. Rebuild only for those legacy
     # instances; current instances retain the graph exactly as it was produced at build time.
     context = state.get("context")

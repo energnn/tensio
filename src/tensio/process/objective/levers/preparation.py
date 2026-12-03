@@ -6,7 +6,7 @@
 #
 """Getting a network ready for its levers: keep the listed shunts and lines the network has, connect the
 controllable shunts without changing what they inject, and import the secondary voltage control zones
-(:mod:`.svc_importer`). :meth:`Levers.bound <tensio.process.Levers.bound>` runs it."""
+(:mod:`.svc_importer`). :meth:`Levers.build <tensio.process.Levers.build>` runs it."""
 import logging
 
 import pandas as pd

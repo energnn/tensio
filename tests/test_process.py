@@ -13,22 +13,28 @@ import pytest
 from omegaconf import DictConfig
 
 from tensio.process import (
+    ContinuousLeverParameters,
     ControllableGenerators,
     ControllableLines,
     ControllableSecondaryVoltageControlZones,
     ControllableShunts,
+    LeverParameters,
+    LossParameters,
     TensioProcess,
 )
 from tests.from_files import process_from_files
 
-_CFG = DictConfig(
-    {
-        "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 1.0},
-        "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 1.0},
-        "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-        "loss": {"min_nominal_v": 200.0, "epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
-    }
-)
+_CFG = DictConfig({
+    "levers": {"parameters": {
+        "shunts": {"init_factor": 1.0, "delta_factor": 1.0},
+        "lines": {"init_factor": 1.0, "delta_factor": 1.0},
+        "zones": {"init_factor": 1.0, "delta_factor": 0.01},
+    }},
+    "loss": {
+        "selection": {"min_nominal_v": 200.0},
+        "parameters": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    },
+})
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _NETWORK_PATH = os.path.join(_TESTS_DIR, "data", "networks", "ieee118.xiidm")
@@ -103,13 +109,9 @@ class TestBuildFromFiles:
         assert {"high_voltage_limit", "low_voltage_limit"}.issubset(df.columns)
 
     def test_cfg_parameters_are_stored(self, process):
-        obj = process.loss
-        cfg = _CFG.loss
-        assert obj.epsilon_i == pytest.approx(cfg.epsilon_i)
-        assert obj.epsilon_v == pytest.approx(cfg.epsilon_v)
-        assert obj.lambda_i == pytest.approx(cfg.lambda_i)
-        assert obj.lambda_v == pytest.approx(cfg.lambda_v)
-        assert obj.lambda_j == pytest.approx(cfg.lambda_j)
+        assert process.loss.parameters == LossParameters(**_CFG.loss.parameters)
+        assert process.levers.parameters == LeverParameters(**_CFG.levers.parameters)
+        assert process.controllable_secondary_voltage_control_zones.parameters.delta_factor == pytest.approx(0.01)
 
     def test_lever_metric_values_reuse_family_conversions(self, process):
         decision = _make_zero_decision(process)
@@ -354,8 +356,8 @@ class TestControllableShunts:
 class TestControllableLines:
     """Tests for line injection via _inject_decision.
 
-    The line injection formula is: binary = (logit > 0) with logit = init_lines_factor + delta * delta_lines_factor.
-    With init_lines_factor=1.0 and delta_lines_factor=1.0: logit = 1.0 + delta.
+    The line injection formula is: binary = (logit > 0) with logit = init_factor + delta * delta_factor.
+    With init_factor=1.0 and delta_factor=1.0: logit = 1.0 + delta.
     A line disconnects when logit <= 0, i.e. delta <= -1.0.
     """
 
@@ -482,8 +484,8 @@ class TestGradientDescent:
 class TestControllableSecondaryVoltageControlZones:
     """Tests for secondary voltage control zone injection via _inject_decision.
 
-    The zone injection is continuous: new_target_v = initial_target_v + delta_svc_zones_factor * delta,
-    with delta_svc_zones_factor=0.01. Unlike shunts and lines, there is no binarization.
+    The zone injection is continuous: new_target_v = initial_target_v + delta_factor * delta,
+    with delta_factor=0.01. Unlike shunts and lines, there is no binarization.
     secondary voltage control zones directly set pilot bus voltage targets, so bus voltages (not just generator Q)
     distinguish zone actions.
     """
@@ -567,7 +569,7 @@ class TestControllableSecondaryVoltageControlZones:
 
 
 class TestControllableGenerators:
-    """Generator voltage setpoints: continuous, ``target_v = initial_target_v + delta_generators_factor·
+    """Generator voltage setpoints: continuous, ``target_v = initial_target_v + delta_factor·
     nominal_v·delta`` (1 % of the nominal voltage per unit of delta by default), within the voltage limits."""
 
     key = "controllable_generators"
@@ -594,7 +596,7 @@ class TestControllableGenerators:
         initial = process.controllable_generators.df["target_v"].to_numpy()
         decision = _make_zero_decision(process)
         family = process.controllable_generators
-        assert family.delta_generators_factor == 0.01
+        assert family.parameters.delta_factor == 0.01
         low, high = family.bounds()
         for i in (0, len(initial) // 2, len(initial) - 1):
             decision.hyper_edge_sets[self.key].feature_array *= 0
@@ -611,7 +613,7 @@ class TestControllableGenerators:
         family = process.controllable_generators
         df = family.df.copy()
         df.iloc[1, df.columns.get_loc("regulated_bus_id")] = df["regulated_bus_id"].iloc[0]
-        shared = ControllableGenerators(df=df, delta_generators_factor=2.0)
+        shared = ControllableGenerators(df=df, parameters=ContinuousLeverParameters(delta_factor=2.0))
         delta = np.zeros((len(df), 1))
         delta[0], delta[2] = 1.0, 1.0
         shift = shared.activation_logit(SimpleNamespace(feature_array=delta))

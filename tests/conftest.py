@@ -27,21 +27,17 @@ _BASE_NETWORK = os.path.join(_TESTS_DIR, "data", "networks", "ieee118.xiidm")
 _BASE_LINES = os.path.join(_TESTS_DIR, "data", "config", "controllable_lines.csv")
 _BASE_SHUNTS = os.path.join(_TESTS_DIR, "data", "config", "controllable_shunts.csv")
 _BASE_SECONDARY_VOLTAGE_CONTROL = os.path.join(_TESTS_DIR, "data", "config", "secondary_voltage_control_zones.csv")
-_CFG = DictConfig(
-    {
-        "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 1.0},
-        "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 1.0},
-        "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-        "loss": {
-            "min_nominal_v": 200.0,
-            "epsilon_i": 0.05,
-            "epsilon_v": 0.05,
-            "lambda_i": 1.0,
-            "lambda_v": 1.0,
-            "lambda_j": 0.01,
-        },
-    }
-)
+_CFG = DictConfig({
+    "levers": {"parameters": {
+        "shunts": {"init_factor": 1.0, "delta_factor": 1.0},
+        "lines": {"init_factor": 1.0, "delta_factor": 1.0},
+        "zones": {"init_factor": 1.0, "delta_factor": 0.01},
+    }},
+    "loss": {
+        "selection": {"min_nominal_v": 200.0},
+        "parameters": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    },
+})
 
 
 #: The actors a test module reserves: the largest batch of the tests has two members.

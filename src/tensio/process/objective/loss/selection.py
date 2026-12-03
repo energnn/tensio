@@ -4,15 +4,18 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-"""Which elements the objective monitors, chosen once when an instance is built: by default every bus of
+"""The selection of the loss: which elements it monitors, chosen once when an instance is built: by default every bus of
 the non-fictitious voltage levels, and the connected branches between them with their permanent current
 limits. Three optional filters narrow the voltage levels, all off by default: ``min_nominal_v`` (keep the
 voltage levels above a nominal voltage), ``countries`` (keep only the substations of these countries) and
 ``exclude_voltage_level_id_regex`` (drop the voltage levels whose id matches, e.g. an operator's naming
 convention for equivalent nodes). A branch touching a voltage level that carries a large border-reduction
-injection (:mod:`.fictitious`) is split off as excluded: monitored for reports, kept out of the score."""
+injection (:mod:`.fictitious`) is split off as excluded: monitored for reports, kept out of the score.
+
+:class:`LossSelection` is how a problem is told which ones: the filters above, or explicit lists."""
 import logging
 from collections.abc import Sequence
+from dataclasses import KW_ONLY, dataclass
 from typing import NamedTuple
 
 import pandas as pd
@@ -20,16 +23,12 @@ import pypowsybl.network as pn
 
 logger = logging.getLogger("tensio")
 
-#: The ``loss`` config keys that steer the selection (not the objective's weights).
-SELECTION_KEYS = ("min_nominal_v", "countries", "exclude_voltage_level_id_regex",
-                  "exclude_branches_near_fictitious_injection", "fictitious_p0_threshold", "fictitious_q0_threshold")
-
-
 class MonitoredElements(NamedTuple):
-    """The selected tables: branches with ``permanent_limit_1`` / ``_2``, buses with their voltage limits."""
-    lines: pd.DataFrame
-    twt: pd.DataFrame
-    buses: pd.DataFrame
+    """The selected tables: branches with ``permanent_limit_1`` / ``_2``, buses with their voltage limits.
+    The ``*_to_optimize`` ones enter the score; the ``*_excluded`` ones are monitored for reports only."""
+    lines_to_optimize: pd.DataFrame
+    twt_to_optimize: pd.DataFrame
+    bus_to_optimize: pd.DataFrame
     lines_excluded: pd.DataFrame
     twt_excluded: pd.DataFrame
 
@@ -117,3 +116,96 @@ def select_monitored_elements(
     buses_to_optimize = buses[["high_voltage_limit", "low_voltage_limit"]]
 
     return MonitoredElements(lines_to_optimize, twt_to_optimize, buses_to_optimize, lines_excluded, twt_excluded)
+
+
+@dataclass(frozen=True, eq=False)
+class LossSelection:
+    """Which elements the loss optimises: the half of its description that is fixed when the problem is
+    created and stays with it. The other half, :class:`~tensio.process.objective.loss.parameters.LossParameters`,
+    is what a run may still change. It reads straight from a config section:
+    ``LossSelection(**cfg.loss.selection)``.
+
+    ``LossSelection()`` optimises every line, two-winding transformer and bus of the network.
+
+    :param lines_to_optimize: The lines the score optimises. ``None`` = every line of the network the
+        filters below keep (:func:`select_monitored_elements`); or a list of line ids; or the table itself,
+        indexed by line id with ``permanent_limit_1`` / ``permanent_limit_2``.
+    :param twt_to_optimize: The same for the two-winding transformers.
+    :param bus_to_optimize: The same for the buses (bus-view ids); as a table, indexed by bus id with
+        ``low_voltage_limit`` / ``high_voltage_limit``.
+    :param lines_excluded: Lines monitored but NOT optimised: reported by
+        :mod:`tensio.process.objective.loss.metrics`, absent from every score term and from the sensitivity
+        factor matrix. ``None`` = the ones the filters split off when *lines_to_optimize* is ``None``,
+        nothing otherwise.
+    :param twt_excluded: The same for the two-winding transformers.
+    :param min_nominal_v: Filter: keep the voltage levels whose nominal voltage (kV) exceeds this. 0 = all.
+    :param countries: Filter: keep only the substations of these countries (ISO codes as pypowsybl reports
+        them). ``None`` = all.
+    :param exclude_voltage_level_id_regex: Filter: drop the voltage levels whose id matches this regular
+        expression, e.g. an operator's naming convention for equivalent nodes. ``None`` = none.
+    :param exclude_branches_near_fictitious_injection: Keep out of the score, but still report (the
+        ``*_excluded`` tables), a REAL branch whose end voltage level carries a large fictitious injection:
+        the current it carries was invented by a network reduction.
+    :param fictitious_p0_threshold: MW of fictitious injection above which a voltage level counts.
+    :param fictitious_q0_threshold: MVar, likewise (either one is enough).
+
+    The filters only narrow what ``None`` means; an explicit list or table is taken as given.
+    """
+
+    lines_to_optimize: pd.DataFrame | Sequence[str] | None = None
+    twt_to_optimize: pd.DataFrame | Sequence[str] | None = None
+    bus_to_optimize: pd.DataFrame | Sequence[str] | None = None
+    lines_excluded: pd.DataFrame | None = None
+    twt_excluded: pd.DataFrame | None = None
+    _: KW_ONLY
+    min_nominal_v: float = 0.0
+    countries: Sequence[str] | None = None
+    exclude_voltage_level_id_regex: str | None = None
+    exclude_branches_near_fictitious_injection: bool = True
+    fictitious_p0_threshold: float = 10.0
+    fictitious_q0_threshold: float = 10.0
+
+    def __post_init__(self) -> None:
+        if self.countries is not None:  # plain data, whatever sequence a config gave; a bare "FR" is one country
+            countries = [self.countries] if isinstance(self.countries, str) else [str(c) for c in self.countries]
+            object.__setattr__(self, "countries", countries)
+
+    def filters(self) -> dict:
+        """The keyword arguments of :func:`select_monitored_elements`."""
+        return {name: getattr(self, name) for name in (
+            "min_nominal_v", "countries", "exclude_voltage_level_id_regex",
+            "exclude_branches_near_fictitious_injection", "fictitious_p0_threshold", "fictitious_q0_threshold")}
+
+    def select(self, network: pn.Network) -> MonitoredElements:
+        """The tables of this selection on *network*: every ``None`` becomes all the network's elements of
+        that kind (those the filters keep), every id list the table of those elements; tables pass through.
+
+        :raises KeyError: If a listed id is not a connected, non-fictitious element of *network*.
+        """
+        optimised = ("lines_to_optimize", "twt_to_optimize", "bus_to_optimize")
+        given = {name: getattr(self, name) for name in optimised}
+        if any(value is None for value in given.values()):
+            default = select_monitored_elements(network, **self.filters())
+        if any(value is not None and not isinstance(value, pd.DataFrame) for value in given.values()):
+            # What an explicit id may name: everything, the branches the filters split off included.
+            every = select_monitored_elements(network, exclude_branches_near_fictitious_injection=False)
+        tables = {}
+        for name, value in given.items():
+            if value is None:
+                tables[name] = getattr(default, name)
+            elif isinstance(value, pd.DataFrame):
+                tables[name] = value
+            else:
+                ids = [value] if isinstance(value, str) else list(value)
+                known = getattr(every, name)
+                unknown = [i for i in ids if i not in known.index]
+                if unknown:
+                    raise KeyError(f"{name}: {unknown} not among the connected, non-fictitious elements of the network")
+                tables[name] = known.loc[ids]
+        for name, kept in (("lines_excluded", "lines_to_optimize"), ("twt_excluded", "twt_to_optimize")):
+            explicit = getattr(self, name)
+            if explicit is not None:
+                tables[name] = explicit
+            else:
+                tables[name] = getattr(default, name) if given[kept] is None else tables[kept].iloc[:0]
+        return MonitoredElements(**tables)

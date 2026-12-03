@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import pypowsybl.network as pn
 
 from ..problem import TensioProblem
-from ..process import Levers, Loss
+from ..process import LeverParameters, LeverSelection, LossParameters, LossSelection
 
 if TYPE_CHECKING:
     from .actor import TensioProblemRay
@@ -23,12 +23,14 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class FileSource:
-    """A network file: the actor loads it and creates the problem (``TensioProblem.create``) with *levers*
-    and *loss*, ``None`` for their defaults."""
+    """A network file: the actor loads it and creates the problem (``TensioProblem.create``) with the two
+    selections and the two sets of parameters, ``None`` for their defaults."""
 
     network_path: str
-    levers: Levers | None = None
-    loss: Loss | None = None
+    lever_selection: LeverSelection | None = None
+    lever_parameters: LeverParameters | None = None
+    loss_selection: LossSelection | None = None
+    loss_parameters: LossParameters | None = None
     name: str | None = None  # default: the network path
 
     @property
@@ -36,7 +38,9 @@ class FileSource:
         return self.name or self.network_path
 
     def load(self, actor: "TensioProblemRay") -> TensioProblem:
-        return TensioProblem.create(pn.load(self.network_path), levers=self.levers, loss=self.loss)
+        return TensioProblem.create(
+            pn.load(self.network_path), lever_selection=self.lever_selection, lever_parameters=self.lever_parameters,
+            loss_selection=self.loss_selection, loss_parameters=self.loss_parameters)
 
 
 @dataclass(frozen=True)

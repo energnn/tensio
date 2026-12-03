@@ -7,7 +7,7 @@
 """The operator-specific selection filters are opt-in config, not hardcoded rules.
 
 ``select_monitored_elements`` takes ``countries`` and ``exclude_voltage_level_id_regex`` (both off by
-default), and the border reduction takes its home area from the same ``loss.countries``.
+default), and the border reduction takes its home area from the same ``loss.selection.countries``.
 Runs on the real IEEE-118 fixture, whose substations all carry a country and some of whose monitored
 voltage levels have ids starting with ``.``, ``Z`` or a digit.
 """
@@ -17,8 +17,8 @@ import pandas as pd
 import pypowsybl.network as pn
 import pytest
 
-from tensio.process import Loss
-from tensio.process.objective.selection import SELECTION_KEYS, select_monitored_elements
+from tensio.process import LossSelection
+from tensio.process.objective.loss import select_monitored_elements
 from tensio.reduction import (
     reduce_around,
     reduce_to_border,
@@ -37,7 +37,7 @@ def network() -> pn.Network:
 
 
 def _monitored_vls(network: pn.Network, **selection) -> set[str]:
-    buses = select_monitored_elements(network, **selection).buses
+    buses = select_monitored_elements(network, **selection).bus_to_optimize
     return set(network.get_buses(attributes=["voltage_level_id"]).loc[buses.index, "voltage_level_id"])
 
 
@@ -47,11 +47,15 @@ def _home_country(network: pn.Network) -> str:
     return countries[0]
 
 
-def test_selection_keys_are_loss_filters():
-    """Every selection key is a filter of Loss, kept in ``selection`` apart from the run-time weights."""
-    loss = Loss(**{key: None for key in SELECTION_KEYS})
-    assert set(loss.selection) == set(SELECTION_KEYS)
-    assert not any(hasattr(loss, key) for key in SELECTION_KEYS)
+def test_loss_selection_filters_are_those_of_the_selection_function(network):
+    """The filters of a LossSelection are the keyword arguments of ``select_monitored_elements``, and a
+    selection left to its filters selects what the function does."""
+    selection = LossSelection(min_nominal_v=200.0, countries="FR")
+    assert selection.filters()["countries"] == ["FR"]  # a bare country, or a config's sequence: a plain list
+    expected = select_monitored_elements(network, **selection.filters())
+    selected = selection.select(network)
+    for name in expected._fields:
+        assert getattr(selected, name).index.equals(getattr(expected, name).index), name
 
 
 def test_voltage_level_id_regex(network):
