@@ -31,13 +31,13 @@ from flax import nnx
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
-from tensio.problem import TensioProblem
 from tensio.process import Levers, Loss
 from tensio.process.objective.loss import loss_section
 from tensio.process.objective.levers.preparation import SHUNTS_ID_COLUMN
 from tensio.training.batch import TensioProblemBatch
 from tensio.training.collation import normalize_shape
 from tensio.training.sources import SavedSource
+from tests.from_files import problem_from_files
 
 instantiate = hydra._internal.instantiate._instantiate2.instantiate
 
@@ -142,12 +142,12 @@ def test_training_runs_end_to_end(tmp_path, actor_pool):
     run_cfg = OmegaConf.to_container(problem_cfg, resolve=True)
 
     net_118, lines_118, shunts_118, secondary_voltage_control_118 = _IEEE118
-    pb_118 = TensioProblem.create_from_path(
+    pb_118 = problem_from_files(
         network_path=net_118, lines_path=lines_118, shunts_path=shunts_118,
         secondary_voltage_control_path=secondary_voltage_control_118, cfg=problem_cfg
     )
     net_300 = _ieee300_tensio_network(str(tmp_path / "ieee300_fr.xiidm"))
-    pb_300 = TensioProblem.create_from_path(
+    pb_300 = problem_from_files(
         network_path=net_300,
         lines_path=os.path.join(_IEEE300_CFG_DIR, "controllable_lines.csv"),
         shunts_path=os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),
@@ -202,12 +202,12 @@ def test_eval_on_heterogeneous_batch(tmp_path, actor_pool):
     run_cfg = OmegaConf.to_container(problem_cfg, resolve=True)
 
     net_118, lines_118, shunts_118, secondary_voltage_control_118 = _IEEE118
-    pb_118 = TensioProblem.create_from_path(
+    pb_118 = problem_from_files(
         network_path=net_118, lines_path=lines_118, shunts_path=shunts_118,
         secondary_voltage_control_path=secondary_voltage_control_118, cfg=problem_cfg
     )
     net_300 = _ieee300_tensio_network(str(tmp_path / "ieee300_fr.xiidm"))
-    pb_300 = TensioProblem.create_from_path(
+    pb_300 = problem_from_files(
         network_path=net_300,
         lines_path=os.path.join(_IEEE300_CFG_DIR, "controllable_lines.csv"),
         shunts_path=os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),
@@ -240,7 +240,7 @@ def test_eval_on_violated_ieee300(tmp_path, actor_pool):
 
     net, n_caps = _violated_ieee300_network(str(tmp_path / "ieee300_violated.xiidm"))
     assert n_caps > 0, "no capacitive controllable shunts available to deactivate"
-    pb = TensioProblem.create_from_path(
+    pb = problem_from_files(
         network_path=net,
         lines_path=os.path.join(_IEEE300_CFG_DIR, "controllable_lines.csv"),
         shunts_path=os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),

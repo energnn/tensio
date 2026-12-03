@@ -16,6 +16,7 @@ import pandas as pd
 from omegaconf import DictConfig
 
 from tensio.process import TensioProcess
+from tests.from_files import process_from_files
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _FILES = dict(
@@ -67,7 +68,7 @@ def _empty_a_monitored_bus(process: TensioProcess) -> str:
 
 
 def test_a_bus_left_with_nothing_connected_is_out_of_the_score_and_the_gradient():
-    process = TensioProcess.build_from_files(**_FILES, cfg=_CFG)
+    process = process_from_files(**_FILES, cfg=_CFG)
     bus = _empty_a_monitored_bus(process)
 
     score, info = process.get_score(decision=_zero(process), get_info=True)

@@ -5,9 +5,7 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 import time
-from collections.abc import Mapping
 
-import pandas as pd
 import pypowsybl.network as pn
 from energnn.graph import Graph
 
@@ -20,7 +18,7 @@ from .objective.levers import (
     ControllableShunts,
     Levers,
 )
-from .objective.loss import Loss, loss_section
+from .objective.loss import Loss
 from .objective.metrics import count_violations
 from .objective.score import decision_score, ensure_solved, inject_decision
 
@@ -123,51 +121,6 @@ class TensioProcess:
         # The levers first: binding them prepares the network the loss then selects its elements on.
         levers = (Levers() if levers is None else levers).bound(network)
         return cls(network=network, levers=levers, loss=(Loss() if loss is None else loss).bound(network))
-
-    @classmethod
-    def build_from_files(
-        cls,
-        *,
-        network_path: str,
-        lines_path: str | None = None,
-        shunts_path: str | None = None,
-        secondary_voltage_control_path: str | None = None,
-        generators_path: str | None = None,
-        cfg: Mapping | None = None,
-    ) -> "TensioProcess":
-        """Build a TensioProcess from on-disk files: :meth:`build` on the loaded network, with the levers
-        and the loss described by the CSVs and a config.
-
-        Args:
-            network_path: Path to the network file (any format supported by pypowsybl).
-            lines_path:     CSV (semicolon-separated) listing the controllable lines (experimental, see
-                            :class:`Levers`).
-            shunts_path:    CSV (semicolon-separated) listing the controllable shunts.
-            secondary_voltage_control_path: CSV (semicolon-separated) listing the secondary voltage control zones.
-            generators_path: CSV (semicolon-separated) listing the controllable generators (``generator_id``).
-            cfg:          Optional mapping (a plain ``dict``, an OmegaConf config, ...) with any of the
-                          sections ``controllable_shunts``, ``controllable_lines``,
-                          ``controllable_secondary_voltage_control_zones``, ``controllable_generators``
-                          (:meth:`Levers.from_config`) and ``loss`` (keyword arguments of :class:`Loss`: selection filters and
-                          weights). A missing section or key takes its default.
-
-        A path left to ``None`` takes the family's default (:class:`Levers`: every element the network has,
-        and no line).
-
-        Returns:
-            A fully initialised :class:`TensioProcess`.
-        """
-        def read(path: str | None, default: bool = True) -> "pd.DataFrame | bool":
-            return default if path is None else pd.read_csv(path, sep=";")
-
-        levers = Levers.from_config(
-            cfg,
-            controllable_shunts=read(shunts_path),
-            controllable_lines=read(lines_path, default=False),
-            controllable_secondary_voltage_control_zones=read(secondary_voltage_control_path),
-            controllable_generators=read(generators_path),
-        )
-        return cls.build(network=pn.load(network_path), levers=levers, loss=Loss(**loss_section(cfg)))
 
     def extract_context(self) -> Graph:
         """Convert the current network state into a Graph context for the GNN."""

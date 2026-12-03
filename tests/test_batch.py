@@ -27,7 +27,8 @@ from tensio.graphs import TensioInputStructure, TensioOutputStructure
 from tensio.training.batch import BatchInitError, TensioProblemBatch
 from tensio.training.lever_metrics import SWITCH_COUNTS, aggregate_switching_counts, member_lever_metrics
 from tensio.training.metrics import gradient_norm_metrics, merge_member_metrics, numeric_metrics
-from tensio.training.sources import FeatureStoreSource, FileSource, InitResult
+from tensio.training.sources import FeatureStoreSource, InitResult
+from tests.from_files import file_source
 
 _CFG = DictConfig(
     {
@@ -71,7 +72,7 @@ class _FakeActor:
 @pytest.fixture(scope="module")
 def batch(actor_pool) -> TensioProblemBatch:
     """Create a TensioProblemBatch from BATCH_SIZE copies of the IEEE-118 network."""
-    sources = [FileSource(_NETWORK_PATH, _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG)
+    sources = [file_source(_NETWORK_PATH, _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG)
                for _ in range(BATCH_SIZE)]
     return TensioProblemBatch.create(sources, actor_pool, context_metrics=True)
 
@@ -304,7 +305,7 @@ def test_partial_batch_fewer_instances_than_actors(actor_pool):
     the eval-path AttributeError: 'NoneType' object has no attribute 'current_shape' — get_context on an
     uninitialised tail actor returns None and broke collation."""
     n_instances = actor_pool.max_actors - 1  # one actor more, which nothing was loaded into yet
-    sources = [FileSource(_NETWORK_PATH, _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG)
+    sources = [file_source(_NETWORK_PATH, _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG)
                for _ in range(n_instances)]
 
     batch = TensioProblemBatch.create(sources, actor_pool)
@@ -517,7 +518,7 @@ N_VARIANTS = 2  # must match the number of tuples in ieee118_variant_data
 @pytest.fixture(scope="module")
 def batch_mixed(actor_pool, ieee118_variant_data) -> TensioProblemBatch:
     """TensioProblemBatch built from two different IEEE-118 variants."""
-    return TensioProblemBatch.create([FileSource(*data) for data in ieee118_variant_data], actor_pool)
+    return TensioProblemBatch.create([file_source(*data) for data in ieee118_variant_data], actor_pool)
 
 
 @pytest.fixture(scope="module")
@@ -598,8 +599,8 @@ class TestCreateFailures:
 
     def test_a_failing_member_is_dropped_and_named(self, actor_pool):
         """A source that cannot load drops its member; the others make the batch, in order."""
-        sources = [FileSource(_NETWORK_PATH, _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG, name="good"),
-                   FileSource("/does/not/exist.xiidm", _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG,
+        sources = [file_source(_NETWORK_PATH, _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG, name="good"),
+                   file_source("/does/not/exist.xiidm", _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG,
                               name="missing")]
         batch = TensioProblemBatch.create(sources, actor_pool)
         assert batch.names == ["good"]

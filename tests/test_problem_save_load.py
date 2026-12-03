@@ -34,6 +34,7 @@ from tensio.problem import TensioProblem
 from tensio.problem_io import CODE_VERSION, FORMAT_NAME
 from tensio.process import Levers, Loss, TensioProcess
 from tensio.process.objective.loss import loss_section
+from tests.from_files import problem_from_files
 
 _CFG = DictConfig(
     {
@@ -82,7 +83,7 @@ def _ieee300_tensio_network(path: str) -> str:
 @pytest.fixture(scope="module")
 def ieee118_problem() -> TensioProblem:
     network_path, lines_path, shunts_path, secondary_voltage_control_path = _IEEE118
-    return TensioProblem.create_from_path(
+    return problem_from_files(
         network_path=network_path, lines_path=lines_path, shunts_path=shunts_path,
         secondary_voltage_control_path=secondary_voltage_control_path, cfg=_CFG
     )
@@ -91,7 +92,7 @@ def ieee118_problem() -> TensioProblem:
 @pytest.fixture(scope="module")
 def ieee300_problem(tmp_path_factory) -> TensioProblem:
     network_path = _ieee300_tensio_network(str(tmp_path_factory.mktemp("ieee300") / "ieee300_fr.xiidm"))
-    return TensioProblem.create_from_path(
+    return problem_from_files(
         network_path=network_path,
         lines_path=os.path.join(_IEEE300_CFG_DIR, "controllable_lines.csv"),
         shunts_path=os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),
@@ -135,15 +136,13 @@ def _to_former_layout(out, state: dict, code_version: int, problem_metadata: dic
             json.dump(problem_metadata, f)
 
 
-def test_save_as_zip_with_readable_metadata(ieee118_problem: TensioProblem, tmp_path) -> None:
+def test_save_as_zip_with_readable_metadata(tmp_path) -> None:
     """A path ending in .zip gives the archive; its metadata is readable alone and it loads back."""
-    ctx0, _ = ieee118_problem.get_context()
-    ieee118_problem.set_metadata(name="instance_a", config_id="cfg", filter_tags={"region": "north"})
-    try:
-        out = tmp_path / "sub" / "instance.zip"
-        ieee118_problem.save(path=str(out))
-    finally:
-        ieee118_problem.metadata = None
+    problem = TensioProblem.create(pn.load(_IEEE118[0]), name="instance_a", config_id="cfg",
+                                   filter_tags={"region": "north"})
+    ctx0, _ = problem.get_context()
+    out = tmp_path / "sub" / "instance.zip"
+    problem.save(path=str(out))
     assert zipfile.is_zipfile(out) and not (tmp_path / "sub" / "instance.zip.partial").exists()
 
     with zipfile.ZipFile(out) as archive:
@@ -153,7 +152,7 @@ def test_save_as_zip_with_readable_metadata(ieee118_problem: TensioProblem, tmp_
     assert metadata == plain
     assert metadata["format"] == FORMAT_NAME and metadata["code_version"] == CODE_VERSION
     assert metadata["network"] == {"file": "network.biidm", "iidm_format": "BIIDM"}
-    assert metadata["levers"] == {family.key: len(family.df) for family in ieee118_problem.process.families}
+    assert metadata["levers"] == {family.key: len(family.df) for family in problem.process.families}
     assert metadata["problem_metadata"]["name"] == "instance_a"
     assert metadata["problem_metadata"]["filter_tags"] == {"region": "north"}
     assert metadata["created"].endswith("+00:00")
@@ -162,6 +161,14 @@ def test_save_as_zip_with_readable_metadata(ieee118_problem: TensioProblem, tmp_
     _assert_context_equal(ctx0, loaded.get_context()[0])
     assert loaded.get_metadata()["name"] == "instance_a"
     assert loaded.get_metadata()["context_shape"] == metadata["problem_metadata"]["context_shape"]
+    assert loaded.get_metadata() == problem.get_metadata()
+    assert problem.get_metadata()["code_version"] == CODE_VERSION
+    assert problem.get_metadata()["decision_shape"] == problem.get_zero_decision()[0].true_shape.to_jsonable_dict()
+
+
+def test_problem_without_name_has_no_metadata(ieee118_problem: TensioProblem) -> None:
+    with pytest.raises(ValueError, match="name"):
+        ieee118_problem.get_metadata()
 
 
 def test_read_metadata_does_not_load_the_instance(ieee118_problem: TensioProblem, tmp_path, monkeypatch) -> None:

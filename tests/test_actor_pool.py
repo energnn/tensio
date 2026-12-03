@@ -85,7 +85,7 @@ class TestBatch:
     def sources(self, monkeypatch) -> list[FileSource]:
         monkeypatch.setattr("tensio.training.batch.ray.get",
                             lambda labels: [InitResult(False, label, "ValueError", "no") for label in labels])
-        return [FileSource(f"{name}.xiidm", "lines.csv", "shunts.csv", "zones.csv", None, name=name)
+        return [FileSource(f"{name}.xiidm", name=name)
                 for name in ("a", "b", "c")]
 
     def test_a_batch_takes_the_first_actors_of_the_pool_it_is_given(self, actor_class, sources):

@@ -28,7 +28,7 @@ from tensio.problem import TensioProblem
 from tensio.process.objective.gradient import decision_gradient
 from tensio.process.objective.simulation import TENSIO_DEFAULT_PARAMETERS, run_simulation
 from tensio.training.batch import TensioProblemBatch
-from tensio.training.sources import FileSource
+from tests.from_files import file_source, problem_from_files
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _PATHS = dict(
@@ -49,7 +49,7 @@ _FAMILIES = ("controllable_shunts", "controllable_lines", "controllable_secondar
 
 @pytest.fixture(scope="module")
 def problem() -> TensioProblem:
-    return TensioProblem.create_from_path(**_PATHS, cfg=_CFG)
+    return problem_from_files(**_PATHS, cfg=_CFG)
 
 
 def _decision(problem, tag: str):
@@ -78,7 +78,7 @@ def test_gradient_matches_reference(problem, tag):
 def test_batch_gradient_matches_reference(problem, actor_pool):
     """Same gradient through the Ray actors, collation and padding the trainer uses."""
     paths = tuple(_PATHS[k] for k in ("network_path", "lines_path", "shunts_path", "secondary_voltage_control_path"))
-    batch = TensioProblemBatch.create([FileSource(*paths, _CFG)] * 2, actor_pool)
+    batch = TensioProblemBatch.create([file_source(*paths, _CFG)] * 2, actor_pool)
     decision, _ = batch.get_zero_decision()
     gradient, _ = batch.get_gradient(decision=decision)
     for member in separate_graphs(gradient):

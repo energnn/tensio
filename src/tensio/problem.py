@@ -5,8 +5,6 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 
-from collections.abc import Mapping
-
 import pypowsybl.network as pn
 from energnn.graph import Graph
 from energnn.problem import Problem
@@ -28,7 +26,7 @@ class TensioProblem(TensioGraphs, Problem):
     :param process: Underlying simulation engine.
     :param context: Pre-computed context graph (output of :meth:`TensioProcess.extract_context`).
     :param zero_decision: Pre-computed zero decision graph (output of :func:`build_zero_decision`).
-    :param metadata: Feature-store metadata of the instance, usually attached later by :meth:`set_metadata`.
+    :param metadata: Feature-store metadata of the instance (:meth:`create` builds it from a ``name``).
     """
 
     def __init__(
@@ -49,37 +47,20 @@ class TensioProblem(TensioGraphs, Problem):
         """Return the serialisation version of this class."""
         return CODE_VERSION
 
-    def set_metadata(self, *, name: str, config_id: str = "", filter_tags: dict | None = None) -> None:
-        """Attach the feature-store :class:`ProblemMetadata` describing this instance.
-
-        Called at dataset-build time before :meth:`~energnn_feature_store_client.FeatureStoreClient.
-        register_instance`, which reads it via :meth:`get_metadata`. The context/decision shapes come
-        from this instance; *filter_tags* (e.g. date, region) drive later dataset selection.
-
-        :param name: Unique instance name (also the on-disk directory name under the dataset).
-        :param config_id: Identifier of the build configuration that generated this instance.
-        :param filter_tags: Tags used to select this instance into datasets.
-        """
-        self.metadata = ProblemMetadata(
-            name=name,
-            config_id=config_id,
-            code_version=self.get_code_version(),
-            context_shape=self.context.true_shape.to_jsonable_dict(),
-            decision_shape=self.zero_decision.true_shape.to_jsonable_dict(),
-            filter_tags=filter_tags or {},
-        )
-
     def get_metadata(self):
-        """Return the attached feature-store :class:`ProblemMetadata` (see :meth:`set_metadata`).
+        """Return the feature-store :class:`ProblemMetadata` of this instance, which
+        :meth:`~energnn_feature_store_client.FeatureStoreClient.register_instance` reads.
 
-        :raises ValueError: If no metadata has been attached (call :meth:`set_metadata` first).
+        :raises ValueError: If the problem has none: it was created without a ``name`` (:meth:`create`).
         """
         if self.metadata is None:
-            raise ValueError("No metadata attached; call set_metadata(...) before get_metadata().")
+            raise ValueError("This problem has no metadata: create it with a name, "
+                             "TensioProblem.create(network, name=...).")
         return self.metadata
 
     @classmethod
-    def create(cls, network: pn.Network, *, levers: Levers | None = None, loss: Loss | None = None) -> "TensioProblem":
+    def create(cls, network: pn.Network, *, levers: Levers | None = None, loss: Loss | None = None,
+               name: str | None = None, config_id: str = "", filter_tags: dict | None = None) -> "TensioProblem":
         """Build a :class:`TensioProblem` from a pypowsybl network; everything else is optional.
 
         ``TensioProblem.create(network)`` opens every linear shunt compensator, every
@@ -98,58 +79,32 @@ class TensioProblem(TensioGraphs, Problem):
         :param loss: The cost function, e.g. ``Loss(lambda_j=0.01, countries=["FR"])``: which lines,
             transformers and buses it optimises, and its weights (:class:`~tensio.process.Loss`).
             ``None`` = ``Loss()``.
+        :param name: Unique name of the instance in a dataset, which gives it its feature-store metadata
+            (:meth:`get_metadata`: this name, *config_id*, *filter_tags*, the code version and the shapes of
+            its context and decision). ``None``: a problem that is not meant to be registered, without metadata.
+        :param config_id: Identifier of the build configuration that generated this instance.
+        :param filter_tags: Tags used to select this instance into datasets (e.g. date, region).
         :returns: A fully initialised :class:`TensioProblem`.
 
         Both are descriptions: they are bound to the network here and left untouched, so the same ones
-        can create several problems. A config file's sections map onto them with
-        :meth:`Levers.from_config <tensio.process.Levers.from_config>` and ``Loss(**cfg["loss"])``, which
-        is what :meth:`create_from_path` does.
+        can create several problems. Reading the network and the lever lists from files is the caller's:
+        ``pypowsybl.network.load``, and a table read from a CSV is a selection :class:`~tensio.process.Levers`
+        takes. A config file's sections map onto them with
+        :meth:`Levers.from_config <tensio.process.Levers.from_config>` and ``Loss(**cfg["loss"])``.
         """
-        return cls._from_process(TensioProcess.build(network=network, levers=levers, loss=loss))
-
-    @classmethod
-    def create_from_path(
-            cls,
-            *,
-            network_path: str,
-            lines_path: str | None = None,
-            secondary_voltage_control_path: str | None = None,
-            shunts_path: str | None = None,
-            generators_path: str | None = None,
-            cfg: Mapping | None = None,
-    ) -> "TensioProblem":
-        """Build a :class:`TensioProblem` from raw grid files (:meth:`create` on the loaded files).
-
-        A CSV path left to ``None`` takes the family's default (every element the network has, and no line).
-
-        :param network_path: Path to the network file (.xiidm).
-        :param lines_path: Path to the *mise-hors-usage* CSV configuration file (lines: experimental, see
-            :class:`~tensio.process.Levers`).
-        :param secondary_voltage_control_path: Path to the secondary voltage control zones CSV configuration file.
-        :param shunts_path: Path to the shunt compensator CSV configuration file.
-        :param generators_path: Path to the CSV listing the generators whose voltage setpoint is controllable
-            (column ``generator_id``).
-        :param cfg: Optional mapping (a plain ``dict``, an OmegaConf config, ...) with any of the sections
-            ``controllable_shunts``, ``controllable_lines``,
-            ``controllable_secondary_voltage_control_zones``, ``controllable_generators`` and ``loss``, each
-            holding keyword arguments
-            of its component; a missing section or key takes the default.
-        :returns: A fully initialised :class:`TensioProblem`.
-        """
-        process = TensioProcess.build_from_files(
-            network_path=network_path,
-            lines_path=lines_path,
-            shunts_path=shunts_path,
-            secondary_voltage_control_path=secondary_voltage_control_path,
-            generators_path=generators_path,
-            cfg=cfg,
-        )
-        return cls._from_process(process)
-
-    @classmethod
-    def _from_process(cls, process: TensioProcess) -> "TensioProblem":
+        process = TensioProcess.build(network=network, levers=levers, loss=loss)
         context = process.extract_context()
-        return cls(process=process, context=context, zero_decision=build_zero_decision(context))
+        problem = cls(process=process, context=context, zero_decision=build_zero_decision(context))
+        if name is not None:
+            problem.metadata = ProblemMetadata(
+                name=name,
+                config_id=config_id,
+                code_version=cls.get_code_version(),
+                context_shape=problem.context.true_shape.to_jsonable_dict(),
+                decision_shape=problem.zero_decision.true_shape.to_jsonable_dict(),
+                filter_tags=filter_tags or {},
+            )
+        return problem
 
     @classmethod
     def load(cls, *, path: str, loss: Loss | None = None, levers: Levers | None = None) -> "TensioProblem":

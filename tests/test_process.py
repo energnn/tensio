@@ -19,6 +19,7 @@ from tensio.process import (
     ControllableShunts,
     TensioProcess,
 )
+from tests.from_files import process_from_files
 
 _CFG = DictConfig(
     {
@@ -38,7 +39,7 @@ _SECONDARY_VOLTAGE_CONTROL_PATH = os.path.join(_TESTS_DIR, "data", "config", "se
 
 @pytest.fixture(scope="module")
 def process():
-    return TensioProcess.build_from_files(
+    return process_from_files(
         network_path=_NETWORK_PATH,
         lines_path=_LINES_PATH,
         shunts_path=_SHUNTS_PATH,

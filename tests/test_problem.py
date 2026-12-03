@@ -18,6 +18,7 @@ from omegaconf import DictConfig
 from tensio.graphs import TensioInputStructure, TensioOutputStructure, build_zero_decision
 from tensio.problem import TensioProblem
 from tensio.process import Levers, Loss
+from tests.from_files import problem_from_files
 
 _CFG = DictConfig(
     {
@@ -49,7 +50,7 @@ _DECISION_HYPER_EDGE_SETS = frozenset(
 
 @pytest.fixture(scope="module")
 def problem() -> TensioProblem:
-    problem = TensioProblem.create_from_path(
+    problem = problem_from_files(
         network_path=_NETWORK_PATH,
         lines_path=_LINES_PATH,
         shunts_path=_SHUNTS_PATH,
@@ -316,19 +317,6 @@ def test_create_from_network_only():
         "generators": n_generators,
     }
     _assert_score_and_gradient(problem)
-
-
-def test_create_matches_create_from_path(problem: TensioProblem):
-    """The CSV tables given in memory build the same problem as their paths."""
-    created = TensioProblem.create(
-        pn.load(_NETWORK_PATH),
-        levers=_csv_levers(),
-        loss=Loss(**_CFG.loss),
-    )
-    assert _n_levers(created) == _n_levers(problem)
-    decision, _ = created.get_zero_decision()
-    reference, _ = problem.get_zero_decision()
-    assert created.get_score(decision=decision)[0] == pytest.approx(problem.get_score(decision=reference)[0])
 
 
 def test_create_with_id_lists_and_partial_cfg():

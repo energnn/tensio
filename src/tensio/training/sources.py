@@ -8,12 +8,14 @@
 the actor's own node — and how a load that failed is reported back to the batch."""
 import shutil
 import tempfile
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pypowsybl.network as pn
+
 from ..problem import TensioProblem
+from ..process import Levers, Loss
 
 if TYPE_CHECKING:
     from .actor import TensioProblemRay
@@ -21,25 +23,20 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class FileSource:
-    """Raw grid files: the actor prepares the network and builds the problem (``TensioProblem.create_from_path``)."""
+    """A network file: the actor loads it and creates the problem (``TensioProblem.create``) with *levers*
+    and *loss*, ``None`` for their defaults."""
 
     network_path: str
-    lines_path: str | None = None
-    shunts_path: str | None = None
-    secondary_voltage_control_path: str | None = None
-    cfg: Mapping | None = None
+    levers: Levers | None = None
+    loss: Loss | None = None
     name: str | None = None  # default: the network path
-    generators_path: str | None = None
 
     @property
     def label(self) -> str:
         return self.name or self.network_path
 
     def load(self, actor: "TensioProblemRay") -> TensioProblem:
-        return TensioProblem.create_from_path(
-            network_path=self.network_path, lines_path=self.lines_path, shunts_path=self.shunts_path,
-            secondary_voltage_control_path=self.secondary_voltage_control_path,
-            generators_path=self.generators_path, cfg=self.cfg)
+        return TensioProblem.create(pn.load(self.network_path), levers=self.levers, loss=self.loss)
 
 
 @dataclass(frozen=True)

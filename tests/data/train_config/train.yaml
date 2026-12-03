@@ -1,5 +1,5 @@
 # Training config for the end-to-end smoke tests (tests/test_train_smoke.py): the trainer (GNN + optimiser)
-# and the `problem` block TensioProcess.build_from_files consumes. No feature store, tracker or checkpoints.
+# and the `problem` block the levers and the loss are made from. No feature store, tracker or checkpoints.
 trainer:
 
   _target_: energnn.trainer.Trainer
@@ -98,7 +98,7 @@ trainer:
         learning_rate: 3e-4
 
 # ---------------------------------------------------------------------------
-# Problem configuration — the same `cfg` TensioProcess.build_from_files consumes
+# Problem configuration — the sections of Levers.from_config and the keyword arguments of Loss
 # The objective and relaxation factors are baked into each instance at dataset-build
 # time; TensioProblemLoader(loss=..., levers=...) gives every batch the run's.
 # ---------------------------------------------------------------------------

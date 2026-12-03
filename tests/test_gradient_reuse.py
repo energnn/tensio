@@ -20,6 +20,7 @@ from omegaconf import DictConfig
 
 import tensio.process.objective.score as score_module
 from tensio.problem import TensioProblem
+from tests.from_files import problem_from_files
 
 _CFG = DictConfig(
     {
@@ -46,7 +47,7 @@ _SECONDARY_VOLTAGE_CONTROL = os.path.join(_TESTS_DIR, "data", "config", "seconda
 
 @pytest.fixture(scope="module")
 def problem() -> TensioProblem:
-    return TensioProblem.create_from_path(network_path=_NETWORK, lines_path=_LINES, shunts_path=_SHUNTS,
+    return problem_from_files(network_path=_NETWORK, lines_path=_LINES, shunts_path=_SHUNTS,
                                 secondary_voltage_control_path=_SECONDARY_VOLTAGE_CONTROL, cfg=_CFG)
 
 

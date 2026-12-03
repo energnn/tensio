@@ -24,6 +24,7 @@ from omegaconf import DictConfig
 
 from tensio.problem import TensioProblem
 from tensio.process import process as process_module
+from tests.from_files import problem_from_files
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _NETWORK_PATH = os.path.join(_TESTS_DIR, "data", "networks", "ieee118.xiidm")
@@ -41,7 +42,7 @@ _DIVERGE = RuntimeError("AC load flow diverged at the injected decision")
 
 @pytest.fixture(scope="module")
 def problem() -> TensioProblem:
-    return TensioProblem.create_from_path(network_path=_NETWORK_PATH, lines_path=_LINES_PATH,
+    return problem_from_files(network_path=_NETWORK_PATH, lines_path=_LINES_PATH,
                                 shunts_path=_SHUNTS_PATH, secondary_voltage_control_path=_SECONDARY_VOLTAGE_CONTROL_PATH,
                                 cfg=_CFG)
 
