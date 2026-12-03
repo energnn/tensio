@@ -24,8 +24,9 @@ from energnn.graph import Graph, GraphStructure, HyperEdgeSet, collate_graphs
 from omegaconf import DictConfig
 
 from tensio.graphs import TensioInputStructure, TensioOutputStructure
+from tensio.process.objective.levers.metrics import SWITCH_COUNTS, member_lever_metrics
 from tensio.training.batch import BatchInitError, TensioProblemBatch
-from tensio.training.lever_metrics import SWITCH_COUNTS, aggregate_switching_counts, member_lever_metrics
+from tensio.training.lever_metrics import aggregate_switching_counts
 from tensio.training.metrics import gradient_norm_metrics, merge_member_metrics, numeric_metrics
 from tensio.training.sources import FeatureStoreSource, InitResult
 from tests.from_files import file_source

@@ -291,7 +291,7 @@ def _assert_score_and_gradient(problem: TensioProblem) -> None:
     decision, _ = problem.get_zero_decision()
     score, _ = problem.get_score(decision=decision)
     assert np.isfinite(score)
-    gradient, info = problem.get_gradient(decision=decision)
+    gradient, info = problem.get_gradient(decision=decision, step_with_metrics=True)
     assert not info["compute_gradient"].get("retreat"), info
     for key in _DECISION_HYPER_EDGE_SETS:
         assert gradient.hyper_edge_sets[key].feature_array.shape == decision.hyper_edge_sets[key].feature_array.shape
@@ -381,7 +381,7 @@ def _line_gradient(problem: TensioProblem, line_id: str, delta: float) -> float:
     values = np.asarray(decision.hyper_edge_sets[lines.key].feature_array).copy()
     values[i, 0] = delta
     decision.hyper_edge_sets[lines.key].feature_array = values
-    gradient, info = problem.get_gradient(decision=decision)
+    gradient, info = problem.get_gradient(decision=decision, step_with_metrics=True)
     assert not info["compute_gradient"].get("retreat"), info
     return float(np.asarray(gradient.hyper_edge_sets[lines.key].feature_array)[i, 0])
 
@@ -475,7 +475,7 @@ def test_generator_setpoint_gradient_matches_finite_difference():
     network.remove_extensions("secondaryVoltageControl", network.id)
     problem = TensioProblem.create(network, levers=Levers(False, False, False), loss=Loss(lambda_j=0.0))
     key, zero = "controllable_generators", problem.get_zero_decision()[0]
-    gradient, info = problem.get_gradient(decision=zero)
+    gradient, info = problem.get_gradient(decision=zero, step_with_metrics=True)
     assert not info["compute_gradient"].get("retreat"), info
     gradient = np.asarray(gradient.hyper_edge_sets[key].feature_array)[:, 0]
 

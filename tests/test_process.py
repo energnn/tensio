@@ -181,13 +181,13 @@ class TestGetScore:
         assert score >= 0.0
 
     def test_without_info_compute_score_has_load_flow_status(self, process):
-        # The light (get_info=False) path still surfaces LF status so callers can
+        # The light (step_with_metrics=False) path still surfaces LF status so callers can
         # detect/reject a diverged step and inspect Newton-Raphson iterations.
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=False)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=False)
         assert set(infos["compute_score"].keys()) == {"converged", "n_lf_iterations"}
 
     def test_with_info_has_expected_keys(self, process):
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         expected_keys = {
             "converged",
             "line_overflow_score",
@@ -201,11 +201,11 @@ class TestGetScore:
         assert expected_keys.issubset(infos["compute_score"].keys())
 
     def test_with_info_score_matches_returned_score(self, process):
-        score, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        score, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         assert infos["compute_score"]["score"] == pytest.approx(score)
 
     def test_with_info_individual_terms_are_non_negative(self, process):
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         for key in (
             "line_overflow_score",
             "twt_overflow_score",
@@ -216,7 +216,7 @@ class TestGetScore:
             assert infos["compute_score"][key] >= 0.0, f"{key} must be non-negative"
 
     def test_with_info_has_delta_keys(self, process):
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         expected_delta_keys = {
             "delta_score",
             "delta_line_overflow_score",
@@ -228,7 +228,7 @@ class TestGetScore:
         assert expected_delta_keys.issubset(infos["compute_score"].keys())
 
     def test_with_info_has_monitoring_metrics(self, process):
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         expected_monitoring_keys = {
             "n_line_violations",
             "max_line_overflow_pu",
@@ -243,7 +243,7 @@ class TestGetScore:
         assert expected_monitoring_keys.issubset(infos["compute_score"]["other"].keys())
 
     def test_with_info_has_delta_monitoring_metrics(self, process):
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         expected_delta_monitoring_keys = {
             "delta_n_line_violations",
             "delta_max_line_overflow_pu",
@@ -258,20 +258,20 @@ class TestGetScore:
         assert expected_delta_monitoring_keys.issubset(infos["compute_score"].keys())
 
     def test_zero_decision_delta_score_is_zero(self, process):
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         assert infos["compute_score"]["delta_score"] == pytest.approx(0.0, abs=1e-6)
 
     def test_count_violations_matches_the_monitoring_metrics(self, process):
         """The score info carries no violation list; count_violations reads the solved state and agrees
         with the ``other`` counts of the same load flow."""
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         other = infos["compute_score"]["other"]
         assert "violations" not in infos["compute_score"]
         assert process.count_violations() == (other["n_line_violations"] + other["n_twt_violations"]
                                               + other["n_bus_v_high"] + other["n_bus_v_low"])
 
     def test_monitoring_metrics_are_non_negative(self, process):
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         for key, val in infos["compute_score"]["other"].items():
             assert val >= 0.0, f"{key} must be non-negative"
 
@@ -323,7 +323,7 @@ class TestControllableShunts:
             decision.hyper_edge_sets["controllable_shunts"].feature_array *= 0
             delta = +10.0 if section_counts.iloc[i] == 0 else -10.0
             decision.hyper_edge_sets["controllable_shunts"].feature_array[i] = delta
-            _, infos = process.get_score(decision=decision, get_info=True)
+            _, infos = process.get_score(decision=decision, step_with_metrics=True)
             assert infos["compute_score"]["converged"], f"Simulation did not converge for shunt index {i}"
 
     def test_unitary_action_injection(self, process):
@@ -405,7 +405,7 @@ class TestControllableLines:
         for i in range(len(process.controllable_lines.df)):
             decision.hyper_edge_sets["controllable_lines"].feature_array *= 0
             decision.hyper_edge_sets["controllable_lines"].feature_array[i] = -1.0
-            _, infos = process.get_score(decision=decision, get_info=True)
+            _, infos = process.get_score(decision=decision, step_with_metrics=True)
             assert infos["compute_score"]["converged"], f"Simulation did not converge for line index {i}"
 
     def test_unitary_action_injection(self, process):
@@ -540,7 +540,7 @@ class TestControllableSecondaryVoltageControlZones:
         for i in range(len(process.controllable_secondary_voltage_control_zones.df)):
             decision.hyper_edge_sets["controllable_secondary_voltage_control_zones"].feature_array *= 0
             decision.hyper_edge_sets["controllable_secondary_voltage_control_zones"].feature_array[i] = 100.0
-            _, infos = process.get_score(decision=decision, get_info=True)
+            _, infos = process.get_score(decision=decision, step_with_metrics=True)
             assert infos["compute_score"]["converged"], \
                 f"Simulation did not converge for secondary voltage control zone index {i}"
 
@@ -599,7 +599,7 @@ class TestControllableGenerators:
         for i in (0, len(initial) // 2, len(initial) - 1):
             decision.hyper_edge_sets[self.key].feature_array *= 0
             decision.hyper_edge_sets[self.key].feature_array[i] = -0.5
-            _, infos = process.get_score(decision=decision, get_info=True)
+            _, infos = process.get_score(decision=decision, step_with_metrics=True)
             assert infos["compute_score"]["converged"]
             expected = initial.copy()
             expected[i] -= 0.5 * 0.01 * family.nominal_v[i]

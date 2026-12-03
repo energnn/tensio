@@ -71,9 +71,10 @@ def test_retreat_on_divergence_returns_scaled_offset_to_zero(problem, diverge):
     dec = _perturbed_decision(problem)
     zero, _ = problem.get_zero_decision()
     diverge()
-    grad, info = problem.get_gradient(decision=dec)
+    grad, info = problem.get_gradient(decision=dec, step_with_metrics=True)
 
     assert info["compute_gradient"]["retreat"] is True
+    assert problem.get_gradient(decision=dec)[1] == {}  # the metrics only on a step that collects them
     for key in grad.hyper_edge_sets:
         expected = 0.01 * (np.asarray(dec.hyper_edge_sets[key].feature_array)
                            - np.asarray(zero.hyper_edge_sets[key].feature_array))

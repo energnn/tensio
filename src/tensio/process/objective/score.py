@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from energnn.graph import Graph
 
+from .levers.metrics import member_lever_metrics
 from .loss import SCORE_TERMS
 from .simulation import run_simulation
 
@@ -60,23 +61,23 @@ def ensure_solved(process: "TensioProcess", decision: Graph, report_node=None) -
     return process._solved_converged
 
 
-def decision_score(process: "TensioProcess", decision: Graph, *, get_info: bool = False,
+def decision_score(process: "TensioProcess", decision: Graph, *, step_with_metrics: bool = False,
                    report_node=None) -> tuple[float, dict]:
     """Inject *decision* and evaluate the objective.
 
-    When ``get_info=True``, an extra AC load-flow is run on the pre-decision
+    When ``step_with_metrics=True``, an extra AC load-flow is run on the pre-decision
     state so that delta metrics can be computed (cost of one additional
     simulation per call).
 
     Args:
         decision: Decision to evaluate.
-        get_info: If True, populate ``infos["compute_score"]`` with per-term
+        step_with_metrics: If True, populate ``infos["compute_score"]`` with per-term
                   breakdown, monitoring metrics, and delta keys comparing the
                   post-decision state against the pre-decision baseline.
 
     Returns:
         ``(score, infos)`` where ``infos["compute_score"]`` is a dict
-        containing (when ``get_info=True``):
+        containing (when ``step_with_metrics=True``):
 
         * ``score``, ``line_overflow_score``, ``twt_overflow_score``,
           ``bus_voltage_score``, ``line_joule_score``, ``twt_joule_score``
@@ -89,24 +90,28 @@ def decision_score(process: "TensioProcess", decision: Graph, *, get_info: bool 
           ``total_losses_mw``)
         * ``delta_<key>`` for each monitoring metric
 
+        and ``infos["levers"]`` (when ``step_with_metrics=True``), the lever metrics of *decision*
+        (:func:`~tensio.process.objective.levers.metrics.member_lever_metrics`).
+
         A decision whose injection or load flow raises scores NaN with ``converged: False`` and the
         ``error`` instead of raising, so a metrics step of the training gradient survives to its retreat.
     """
-    infos = {}
-    if get_info:
-        _, baseline_info = process.loss(network=process.network, get_info=True, report_node=report_node)
+    # The lever metrics read the decision only: they are there whatever becomes of the load flow.
+    infos = {"levers": member_lever_metrics(process.levers.metric_values(decision))} if step_with_metrics else {}
+    if step_with_metrics:
+        _, baseline_info = process.loss(network=process.network, step_with_metrics=True, report_node=report_node)
     # Inject + one load flow (or reuse an existing solve at this decision), then evaluate the loss
     # on that already-solved network — precomputed_converged skips the loss's own load flow.
     try:
         converged = ensure_solved(process, decision, report_node=report_node)
     except Exception as exc:  # noqa: BLE001 - any failure at this decision scores NaN, never crashes the step
-        return float("nan"), {"compute_score": {"converged": False, "error": f"{type(exc).__name__}: {exc}"}}
+        return float("nan"), {**infos, "compute_score": {"converged": False, "error": f"{type(exc).__name__}: {exc}"}}
     score, compute_info = process.loss(
-        network=process.network, get_info=get_info, precomputed_converged=converged, report_node=report_node
+        network=process.network, step_with_metrics=step_with_metrics, precomputed_converged=converged, report_node=report_node
     )
     compute_info["n_lf_iterations"] = process._solved_n_lf_iterations
     infos["compute_score"] = compute_info
-    if get_info:
+    if step_with_metrics:
         for key in ("score", *SCORE_TERMS):
             compute_info[f"delta_{key}"] = compute_info[key] - baseline_info[key]
         for key, val in compute_info.get("other", {}).items():

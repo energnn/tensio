@@ -13,7 +13,6 @@ from energnn_feature_store_client import ProblemMetadata
 from .graphs import TensioGraphs, build_zero_decision
 from .problem_io import CODE_VERSION, read_instance, read_metadata, write_instance
 from .process import Levers, Loss, TensioProcess
-from .training.lever_metrics import member_lever_metrics
 
 
 class TensioProblem(TensioGraphs, Problem):
@@ -158,25 +157,26 @@ class TensioProblem(TensioGraphs, Problem):
               ``max_v_underrange_kv``, ``total_losses_mw``
             * ``delta_<key>`` for each monitoring metric
 
-            and ``info["levers"]``, this member's lever metrics (:func:`tensio.training.lever_metrics.member_lever_metrics`).
+            and ``info["levers"]``, the lever metrics of *decision*
+            (:func:`~tensio.process.objective.levers.metrics.member_lever_metrics`).
         """
-        score, info = self.process.get_score(decision=decision, get_info=step_with_metrics)
-        if step_with_metrics:
-            info["levers"] = member_lever_metrics(self.process.lever_metric_values(decision))
-        return score, info
+        return self.process.get_score(decision=decision, step_with_metrics=step_with_metrics)
 
     def get_gradient(
             self, *, decision: Graph, step_with_metrics: bool = False, step: int | None = None
     ) -> tuple[Graph, dict]:
         """The gradient of the cost with respect to *decision* (:meth:`~tensio.process.TensioProcess.get_gradient`).
 
+        A load flow that diverges at *decision* does not raise: the gradient is then the retreat toward the
+        zero decision (the same code the single-descent runner uses).
+
         :param decision: Decision graph at which to evaluate the gradient.
-        :param step_with_metrics: Whether this step collects metrics. Return metrics only when True (and, by
-            convention, only if the problem was built to produce them).
+        :param step_with_metrics: Whether this step collects metrics. Return metrics only when True.
         :param step: Training step (unused, kept for API compliance).
         :returns: ``(gradient, info)`` where *gradient* has the same structure as
-            *decision* with ``feature_array`` fields replaced by gradient values.
+            *decision* with ``feature_array`` fields replaced by gradient values, and
+            ``info["compute_gradient"]`` contains (when ``step_with_metrics=True``) ``timings/gradient``, the
+            seconds the gradient took, or, when the gradient is a retreat, ``retreat`` (``True``) and
+            ``error``, the message of what failed. ``info`` is empty otherwise.
         """
-        # The retreat on a diverged load flow lives in the shared TensioProcess.get_gradient — the same code
-        # the single-descent runner uses.
-        return self.process.get_gradient(decision=decision)
+        return self.process.get_gradient(decision=decision, step_with_metrics=step_with_metrics)

@@ -71,13 +71,13 @@ def test_a_bus_left_with_nothing_connected_is_out_of_the_score_and_the_gradient(
     process = process_from_files(**_FILES, cfg=_CFG)
     bus = _empty_a_monitored_bus(process)
 
-    score, info = process.get_score(decision=_zero(process), get_info=True)
+    score, info = process.get_score(decision=_zero(process), step_with_metrics=True)
     assert info["compute_score"]["converged"] and np.isfinite(score)
     v, *_ = process.loss.monitored_outputs(process.network)
     monitored = process.loss.bus_to_optimize.index
     assert np.isnan(v[monitored.get_loc(bus)]) and np.isfinite(v).any()  # the buses behind it are cut off too
 
-    gradient, ginfo = process.get_gradient(decision=_zero(process))
+    gradient, ginfo = process.get_gradient(decision=_zero(process), step_with_metrics=True)
     assert not ginfo["compute_gradient"].get("retreat"), ginfo["compute_gradient"].get("error")
     for hes in gradient.hyper_edge_sets.values():
         assert np.isfinite(np.asarray(hes.feature_array)).all()

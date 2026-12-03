@@ -138,9 +138,9 @@ class TensioProcess:
             # writes the network in physical units.
             self.network.per_unit = False
 
-    def get_score(self, *, decision: Graph, get_info: bool = False, report_node=None) -> tuple[float, dict]:
+    def get_score(self, *, decision: Graph, step_with_metrics: bool = False, report_node=None) -> tuple[float, dict]:
         """Inject *decision* and evaluate the objective (:func:`~tensio.process.objective.score.decision_score`)."""
-        return decision_score(self, decision, get_info=get_info, report_node=report_node)
+        return decision_score(self, decision, step_with_metrics=step_with_metrics, report_node=report_node)
 
     def count_violations(self) -> int:
         """Total monitored violations on the current (already-solved) network state — no extra load
@@ -151,22 +151,26 @@ class TensioProcess:
         """Physical lever values for the batch metrics, keyed by decision key (each family's ``metric_values``)."""
         return self.levers.metric_values(decision)
 
-    def get_gradient(self, decision: Graph) -> tuple[Graph, dict]:
+    def get_gradient(self, decision: Graph, *, step_with_metrics: bool = False) -> tuple[Graph, dict]:
         """The gradient of the objective with respect to *decision*, shaped like *decision*.
 
         :func:`~tensio.process.objective.gradient.decision_gradient` raises when the load flow at *decision*
-        diverges; that becomes the retreat toward the zero decision, ``retreat_scale·decision``, and
-        ``info["compute_gradient"]["retreat"]`` — the one divergence path the descent and the trainer
-        share.
+        diverges; that becomes the retreat toward the zero decision, ``retreat_scale·decision`` — the one
+        divergence path the descent and the trainer share.
+
+        With ``step_with_metrics=True``, ``info["compute_gradient"]`` holds ``timings/gradient``, the seconds
+        the gradient took, or, for a retreat, ``retreat`` (``True``) and ``error``, the message of what failed;
+        ``info`` is empty otherwise.
         """
         t0 = time.perf_counter()
         try:
             gradient = decision_gradient(self, decision)
         except Exception as exc:  # noqa: BLE001 - any failure at this decision becomes the retreat
-            gradient = retreat_gradient(
-                decision, scale=self.retreat_scale)
-            return gradient, {"compute_gradient": {"retreat": True, "error": f"{type(exc).__name__}: {exc}"}}
-        return gradient, {"compute_gradient": {"timings": {"gradient": time.perf_counter() - t0}}}
+            gradient = retreat_gradient(decision, scale=self.retreat_scale)
+            info = {"retreat": True, "error": f"{type(exc).__name__}: {exc}"}
+        else:
+            info = {"timings": {"gradient": time.perf_counter() - t0}}
+        return gradient, {"compute_gradient": info} if step_with_metrics else {}
 
     def _inject_decision(self, decision: Graph) -> None:
         inject_decision(self, decision)

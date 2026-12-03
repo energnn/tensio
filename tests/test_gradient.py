@@ -68,7 +68,7 @@ def _assert_matches_reference(gradient, tag: str) -> None:
 
 @pytest.mark.parametrize("tag", ["zero", "off"])
 def test_gradient_matches_reference(problem, tag):
-    gradient, info = problem.get_gradient(decision=_decision(problem, tag))
+    gradient, info = problem.get_gradient(decision=_decision(problem, tag), step_with_metrics=True)
     _assert_matches_reference(gradient, tag)
     assert "retreat" not in info["compute_gradient"]
 

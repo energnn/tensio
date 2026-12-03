@@ -426,7 +426,7 @@ def _assert_loads_without_generator_levers(loaded: TensioProblem, original: Tens
     assert zero.hyper_edge_sets["controllable_generators"].n_obj == 0
     expected_zero, _ = original.get_zero_decision()
     assert loaded.get_score(decision=zero)[0] == pytest.approx(original.get_score(decision=expected_zero)[0], rel=1e-9)
-    loaded_gradient, info = loaded.get_gradient(decision=zero)
+    loaded_gradient, info = loaded.get_gradient(decision=zero, step_with_metrics=True)
     assert not info["compute_gradient"].get("retreat"), info
     expected_gradient, _ = original.get_gradient(decision=expected_zero)
     for key, hes in expected_gradient.hyper_edge_sets.items():

@@ -34,7 +34,8 @@ logger = logging.getLogger("tensio")
 
 LeverSelection = bool | Sequence[str] | pd.DataFrame
 
-_FAMILIES = (ControllableShunts, ControllableLines, ControllableSecondaryVoltageControlZones, ControllableGenerators)
+#: The lever families, in decision order.
+FAMILIES = (ControllableShunts, ControllableLines, ControllableSecondaryVoltageControlZones, ControllableGenerators)
 
 
 def _lever_table(selection: LeverSelection, id_column: str) -> pd.DataFrame:
@@ -177,7 +178,7 @@ class Levers:
         is gone, ``max_logit`` bounds the logits instead)."""
         levers = cls(controllable_shunts, controllable_lines, controllable_secondary_voltage_control_zones,
                      controllable_generators)
-        for family in _FAMILIES:
+        for family in FAMILIES:
             section = dict((cfg or {}).get(family.key) or {})
             if section.pop("alpha_reg", None) is not None:
                 logger.warning("%s: 'alpha_reg' is ignored, the prior it weighed was removed (the logits are "
