@@ -49,7 +49,7 @@ class TensioProblem(TensioGraphs, Problem):
         (:class:`~tensio.process.LossSelection`), e.g. ``LossSelection(min_nominal_v=200.0)``.
         ``None`` = ``LossSelection()``.
     :param loss_parameters: The dead-bands and weights of the loss
-        (:class:`~tensio.process.LossParameters`), e.g. ``LossParameters(lambda_j=0.01)``.
+        (:class:`~tensio.process.LossParameters`), e.g. ``LossParameters(lambda_j=0.5)``.
         ``None`` = ``LossParameters()``.
 
     The five describe the three blocks a decision goes through, levers, simulation and loss, and are left

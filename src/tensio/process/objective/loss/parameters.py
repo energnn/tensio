@@ -16,11 +16,12 @@ class LossParameters:
     :param epsilon_v: Dead-band of the voltage term, as a fraction of the voltage range.
     :param lambda_i: Weight of the current overloads.
     :param lambda_v: Weight of the voltage dead-band.
-    :param lambda_j: Weight of the Joule losses.
+    :param lambda_j: Weight of the Joule losses, small by default: they are in MW, and are only there to
+        separate equally compliant states.
     """
 
     epsilon_i: float = 0.05
     epsilon_v: float = 0.05
     lambda_i: float = 1.0
     lambda_v: float = 1.0
-    lambda_j: float = 1.0
+    lambda_j: float = 0.01
