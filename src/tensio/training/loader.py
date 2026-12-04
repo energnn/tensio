@@ -77,7 +77,7 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
 
     def _build_jit_pad_shapes(self) -> dict:
         """Dataset-wide padding targets for the gradient's jits (``process.jit_pad_shapes``, see
-        :func:`tensio.process.gradient.jit_padding.target_len`), so they compile once for the whole run: the dataset's
+        :func:`tensio.process.objective.jit_padding.target_len`), so they compile once for the whole run: the dataset's
         max context bus count and line + 2WT count (upper bounds of the monitored ones the loss reads), and
         the lever maxima of its decision shape."""
         count = lambda shape, key: int(np.asarray(shape["hyper_edge_sets"].get(key, 0)).reshape(-1)[0])

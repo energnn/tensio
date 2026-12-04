@@ -19,7 +19,7 @@ voltage levels with no/unknown country). A foreign VL is kept iff its shortest-p
 
 This is an approximation: the removed foreign network beyond ``n_hops`` is frozen into boundary
 injections at the base operating point, so the foreign reaction past the cut is not modelled.
-Reduce on the raw imported network, before :func:`tensio.preparation.prepare_network`.
+Reduce on the raw imported network, before :func:`tensio.process.objective.levers.preparation.prepare_network`.
 """
 import collections
 import logging

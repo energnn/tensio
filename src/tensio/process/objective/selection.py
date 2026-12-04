@@ -20,7 +20,7 @@ import pypowsybl.network as pn
 
 logger = logging.getLogger("tensio")
 
-#: The ``objective_function`` config keys that steer the selection (not the objective's weights).
+#: The ``loss`` config keys that steer the selection (not the objective's weights).
 SELECTION_KEYS = ("min_nominal_v", "countries", "exclude_voltage_level_id_regex",
                   "exclude_branches_near_fictitious_injection", "fictitious_p0_threshold", "fictitious_q0_threshold")
 

@@ -32,8 +32,8 @@ from flax import nnx
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
-from tensio.preparation import SHUNTS_ID_COLUMN
 from tensio.problem import TensioProblem
+from tensio.process.objective.levers.preparation import SHUNTS_ID_COLUMN
 from tensio.training.actor import TensioProblemRay
 from tensio.training.batch import TensioProblemBatch
 from tensio.training.collation import normalize_shape
