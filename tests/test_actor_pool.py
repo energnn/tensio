@@ -15,7 +15,7 @@ import pytest
 
 from tensio.training.actor import TensioActorPool
 from tensio.training.batch import BatchInitError, TensioProblemBatch
-from tensio.training.sources import FileSource, InitResult
+from tensio.training.sources import InitResult
 
 _GIB = 1024**3
 
@@ -82,18 +82,22 @@ class TestBatch:
     """The pool of a batch, the loading of the members left out: every source fails."""
 
     @pytest.fixture
-    def sources(self, monkeypatch) -> list[FileSource]:
+    def networks(self, monkeypatch) -> list:
         monkeypatch.setattr("tensio.training.batch.ray.get",
                             lambda labels: [InitResult(False, label, "ValueError", "no") for label in labels])
-        return [FileSource(f"{name}.xiidm", name=name)
-                for name in ("a", "b", "c")]
+        return [SimpleNamespace(id=name) for name in ("a", "b", "c")]
 
-    def test_a_batch_takes_the_first_actors_of_the_pool_it_is_given(self, actor_class, sources):
+    def test_a_batch_takes_the_first_actors_of_the_pool_it_is_given(self, actor_class, networks):
         pool = TensioActorPool(memory_per_actor_gb=0.5, max_actors=4)
         with pytest.raises(BatchInitError, match="ValueError=3"):
-            TensioProblemBatch.create(sources, pool)
+            TensioProblemBatch(networks, actor_pool=pool)
         assert len(actor_class.created) == 4  # the pool's, none added for the batch
 
-    def test_a_pool_smaller_than_the_batch_is_refused(self, actor_class, sources):
+    def test_a_pool_smaller_than_the_batch_is_refused(self, actor_class, networks):
         with pytest.raises(ValueError, match=r"2 actor\(s\) for 3 source\(s\)"):
-            TensioProblemBatch.create(sources, TensioActorPool(max_actors=2))
+            TensioProblemBatch(networks, actor_pool=TensioActorPool(max_actors=2))
+
+    def test_without_a_pool_a_batch_creates_one_actor_per_network(self, actor_class, networks):
+        with pytest.raises(BatchInitError, match="ValueError=3"):
+            TensioProblemBatch(networks)
+        assert actor_class.created == [{"num_cpus": 1, "memory": _GIB}] * 3

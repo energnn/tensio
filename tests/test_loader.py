@@ -4,55 +4,48 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-"""Tests for TensioProblemLoader.
+"""Tests for TensioProblemLoader, the loader of a list of networks.
 
-TensioProblemLoader depends on external services (ProblemDataset) and Ray actors. These are replaced with
-lightweight fakes so the iterator protocol, batch-count arithmetic, and the actor-download orchestration
-(hand each actor its instance metadata; skip a slice whose actors all fail) can be verified in isolation
-(no network, no Ray). The actual download+load runs on the actor (TensioProblemBatch.create ->
-FeatureStoreSource), which is mocked here.
+The iterator protocol, the batch-count arithmetic and what the loader hands its batches are checked without
+Ray: the batch factory is replaced with a fake, so no problem is built. A last class runs the real thing on
+three IEEE-118 variants.
 """
 
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import jax.numpy as jnp
+import numpy as np
+import pandas as pd
+import pypowsybl.network as pn
 import pytest
-from energnn.graph import GraphStructure
+from energnn.graph import GraphShape, GraphStructure
 
 from tensio.graphs import TensioInputStructure, TensioOutputStructure
+from tensio.process import LeverParameters, LeverSelection, LossParameters, LossSelection, SimulationParameters
+from tensio.training import TensioProblemBatch, TensioProblemLoader
 from tensio.training.actor import TensioProblemRay
-from tensio.training.batch import BatchInitError, TensioProblemBatch
-from tensio.process import LeverParameters, LossParameters, SimulationParameters
-from tensio.training.loader import TensioProblemLoader
-from tensio.training.sources import FeatureStoreSource
-
-# Minimal GraphShape-compatible dict (no hyper-edge sets, 0 addresses).
-_EMPTY_SHAPE = {"hyper_edge_sets": {}, "addresses": 0}
-_CONTEXT_SHAPE = {"hyper_edge_sets": {"buses": [15], "lines": [20], "two_windings_transformers": [4]}, "addresses": 0}
-# Sentinel client config the loader forwards to the (mocked) batch creator for the actors to build a client.
-_FS_CFG = {"_target_": "fake.FeatureStoreClient"}
+from tensio.training.batch import BatchInitError
+from tensio.training.sources import NetworkSource
+from tests.from_files import loss_selection, run_parameters
 
 BATCH_SIZE = 2
 
-_CREATE = "create"  # the batch factory the loader calls (patched per test)
+_FROM_SOURCES = "_from_sources"  # the batch factory the loader calls (patched per test)
 
 
-def _meta(storage_path: str):
-    """A stand-in for a feature-store instance metadata row."""
-    return SimpleNamespace(
-        name=storage_path, config_id="cfg", code_version=1, storage_path=storage_path
-    )
+def _shape(n_buses: int, n_shunts: int) -> tuple[GraphShape, GraphShape]:
+    """The context and decision shapes a fake batch was padded to."""
+    def shape(**sizes):
+        return GraphShape(hyper_edge_sets={key: jnp.asarray(n) for key, n in sizes.items()}, addresses=jnp.asarray(0))
+
+    return (shape(buses=n_buses, lines=20, two_windings_transformers=4), shape(controllable_shunts=n_shunts))
 
 
-def _dataset(storage_paths: list[str]):
-    """A stand-in ProblemDataset exposing exactly what TensioProblemLoader reads."""
-    instances = [_meta(p) for p in storage_paths]
-    return SimpleNamespace(
-        instances=instances,
-        size=len(instances),
-        context_max_shape=_CONTEXT_SHAPE,
-        decision_max_shape=_EMPTY_SHAPE,
-    )
+def _fake_batch(n_buses: int = 15, n_shunts: int = 3):
+    batch = MagicMock(spec=TensioProblemBatch)
+    batch.max_context_shape, batch.max_zero_decision_shape = _shape(n_buses, n_shunts)
+    return batch
 
 
 def _actor_pool(max_actors: int):
@@ -60,19 +53,20 @@ def _actor_pool(max_actors: int):
     return SimpleNamespace(actors=[MagicMock(spec=TensioProblemRay) for _ in range(max_actors)], max_actors=max_actors)
 
 
-def _make_loader(storage_paths, *, batch_size=BATCH_SIZE, shuffle=False, seed=0, context_metrics=False, **kwargs):
-    """Build a TensioProblemLoader with a fake dataset. Downloads happen on the actors (mocked), so no client
-    stub is needed; feature_store_cfg is a sentinel the loader forwards to the batch creator."""
-    return TensioProblemLoader(
-        batch_size=batch_size,
-        dataset=_dataset(storage_paths),
-        actor_pool=_actor_pool(batch_size),
-        shuffle=shuffle,
-        seed=seed,
-        feature_store_cfg=_FS_CFG,
-        context_metrics=context_metrics,
-        **kwargs,
-    )
+def _networks(n: int) -> list:
+    return [MagicMock(spec=pn.Network, id=f"n{i}") for i in range(n)]
+
+
+def _make_loader(n_networks: int, *, batch_size=BATCH_SIZE, measured=None, **kwargs) -> TensioProblemLoader:
+    """A loader of *n_networks* stand-in networks, its pool mocked. *measured* are the batches the
+    construction builds to measure the shapes of the dataset (one fake batch per slice by default)."""
+    measured = [_fake_batch() for _ in range(-(-n_networks // batch_size))] if measured is None else measured
+    with patch.object(TensioProblemBatch, _FROM_SOURCES, side_effect=measured):
+        return TensioProblemLoader(_networks(n_networks), batch_size, actor_pool=_actor_pool(batch_size), **kwargs)
+
+
+def _labels(sources) -> list[str]:
+    return [source.label for source in sources]
 
 
 # ---------------------------------------------------------------------------
@@ -82,38 +76,80 @@ def _make_loader(storage_paths, *, batch_size=BATCH_SIZE, shuffle=False, seed=0,
 
 class TestInit:
     def test_len_exact_multiple(self):
-        assert len(_make_loader([f"p{i}" for i in range(6)], batch_size=2)) == 3
+        assert len(_make_loader(6, batch_size=2)) == 3
 
     def test_len_with_remainder(self):
-        assert len(_make_loader([f"p{i}" for i in range(5)], batch_size=2)) == 3  # ceil(5/2)
+        assert len(_make_loader(5, batch_size=2)) == 3  # ceil(5/2)
 
-    def test_len_single_instance(self):
-        assert len(_make_loader(["p0"], batch_size=2)) == 1
-
-    def test_len_empty_dataset(self):
-        assert len(_make_loader([], batch_size=2)) == 0
+    def test_len_single_network(self):
+        assert len(_make_loader(1, batch_size=2)) == 1
 
     def test_batch_size_stored(self):
-        assert _make_loader(["p0"], batch_size=3).batch_size == 3
+        assert _make_loader(1, batch_size=3).batch_size == 3
+
+    def test_no_network_is_refused(self):
+        with pytest.raises(ValueError, match="at least one network"):
+            TensioProblemLoader([], 2, actor_pool=_actor_pool(2))
+
+    def test_one_network_is_not_a_list_of_networks(self):
+        with pytest.raises(TypeError, match=r"\[network\]"):
+            TensioProblemLoader(MagicMock(spec=pn.Network), 2)
 
     def test_a_pool_smaller_than_the_batch_size_is_refused(self):
         with pytest.raises(ValueError, match=r"2 actor\(s\) for a batch size of 3"):
-            TensioProblemLoader(batch_size=3, dataset=_dataset(["p0"]), actor_pool=_actor_pool(2))
+            TensioProblemLoader(_networks(4), 3, actor_pool=_actor_pool(2))
 
     def test_loaders_given_the_same_pool_share_its_actors(self):
         """A train and a validation loader on one pool: their batches are created on the same actors, the
         smaller batch size on the first of them."""
         actor_pool = _actor_pool(4)
-        train = TensioProblemLoader(batch_size=4, dataset=_dataset(["p0"]), actor_pool=actor_pool)
-        val = TensioProblemLoader(batch_size=2, dataset=_dataset(["p1"]), actor_pool=actor_pool)
-        with patch.object(TensioProblemBatch, _CREATE, return_value=MagicMock()) as create:
+        with patch.object(TensioProblemBatch, _FROM_SOURCES, side_effect=lambda *a, **k: _fake_batch()) as from_sources:
+            train = TensioProblemLoader(_networks(1), 4, actor_pool=actor_pool)
+            val = TensioProblemLoader(_networks(1), 2, actor_pool=actor_pool)
             next(iter(train))
             next(iter(val))
-        assert [call.args[1] for call in create.call_args_list] == [actor_pool, actor_pool]
+        assert [call.kwargs["actor_pool"] for call in from_sources.call_args_list] == [actor_pool] * 4
 
-    def test_jit_pad_shapes_are_the_context_maxima(self):
-        """buses, and lines + 2WTs, of the dataset's max context shape (upper bounds of the monitored ones)."""
-        assert _make_loader(["p0"]).jit_pad_shapes == {"n_bus": 15, "n_branch": 24, "levers": {}}
+    def test_every_problem_is_built_once_to_measure_the_dataset(self):
+        """The construction builds each slice once, padded to its own largest member, and keeps the largest
+        context and decision of all: what every batch is padded to afterwards."""
+        actor_pool = _actor_pool(2)
+        measured = [_fake_batch(15, 3), _fake_batch(40, 2), _fake_batch(12, 7)]
+        with patch.object(TensioProblemBatch, _FROM_SOURCES, side_effect=measured) as from_sources:
+            loader = TensioProblemLoader(_networks(5), 2, actor_pool=actor_pool)
+        assert [_labels(call.args[0]) for call in from_sources.call_args_list] == [["n0", "n1"], ["n2", "n3"], ["n4"]]
+        for call in from_sources.call_args_list:
+            assert call.kwargs["context_max_shape"] is None and call.kwargs["zero_decision_max_shape"] is None
+            assert call.kwargs["jit_pad_shapes"] is None and call.kwargs["actor_pool"] is actor_pool
+        assert int(loader.context_max_shape["hyper_edge_sets"]["buses"]) == 40
+        assert int(loader.decision_max_shape["hyper_edge_sets"]["controllable_shunts"]) == 7
+
+    def test_jit_pad_shapes_are_the_measured_maxima(self):
+        """buses, and lines + 2WTs, of the largest context (upper bounds of the monitored ones), and the
+        levers of the largest decision."""
+        assert _make_loader(1).jit_pad_shapes == {"n_bus": 15, "n_branch": 24, "levers": {"controllable_shunts": 3}}
+
+    def test_a_slice_that_cannot_be_built_is_not_measured(self):
+        loader = _make_loader(4, measured=[BatchInitError("all failed"), _fake_batch(9, 1)])
+        assert loader.jit_pad_shapes["n_bus"] == 9
+
+    def test_no_problem_built_is_an_error(self):
+        with pytest.raises(BatchInitError, match="no problem of the loader could be built"):
+            _make_loader(4, measured=[BatchInitError("all failed"), BatchInitError("all failed")])
+
+    def test_descriptions_go_to_every_source(self):
+        """The parameters are those of all the problems; a selection is one for all or one per network."""
+        run = {"lever_parameters": LeverParameters(shunts={"beta": 2.0}),
+               "simulation_parameters": SimulationParameters(retreat_scale=0.1),
+               "loss_parameters": LossParameters(lambda_j=0.5)}
+        per_network, for_all = [LeverSelection(lines=True), LeverSelection(zones=False)], LossSelection(min_nominal_v=200.0)
+        loader = _make_loader(2, lever_selection=per_network, loss_selection=for_all, **run)
+        assert all(isinstance(source, NetworkSource) for source in loader.sources)
+        assert [source.lever_selection for source in loader.sources] == per_network
+        for source in loader.sources:
+            assert source.loss_selection is for_all
+            for name, parameters in run.items():
+                assert getattr(source, name) is parameters, name
 
 
 # ---------------------------------------------------------------------------
@@ -123,26 +159,33 @@ class TestInit:
 
 class TestIter:
     def test_returns_self(self):
-        loader = _make_loader(["p0", "p1"])
+        loader = _make_loader(2)
         assert iter(loader) is loader
 
     def test_resets_step_counter(self):
-        loader = _make_loader(["p0", "p1"])
+        loader = _make_loader(2)
         loader.current_step = 99
         iter(loader)
         assert loader.current_step == 0
 
-    def test_shuffle_reorders_instances(self):
-        loader = _make_loader([f"p{i}" for i in range(10)], shuffle=True, seed=42)
-        before = [m.storage_path for m in loader.dataset.instances]
+    def test_shuffle_reorders_the_problems(self):
+        loader = _make_loader(10, shuffle=True, seed=42)
+        before = _labels(loader.sources)
         iter(loader)
-        assert [m.storage_path for m in loader.dataset.instances] != before
+        assert _labels(loader.sources) != before and sorted(_labels(loader.sources)) == sorted(before)
+
+    def test_shuffle_depends_on_the_seed_only(self):
+        orders = []
+        for _ in range(2):
+            loader = _make_loader(10, shuffle=True, seed=42)
+            iter(loader)
+            orders.append(_labels(loader.sources))
+        assert orders[0] == orders[1]
 
     def test_no_shuffle_preserves_order(self):
-        loader = _make_loader([f"p{i}" for i in range(10)], shuffle=False)
-        before = [m.storage_path for m in loader.dataset.instances]
+        loader = _make_loader(10, shuffle=False)
         iter(loader)
-        assert [m.storage_path for m in loader.dataset.instances] == before
+        assert _labels(loader.sources) == [f"n{i}" for i in range(10)]
 
 
 # ---------------------------------------------------------------------------
@@ -152,74 +195,57 @@ class TestIter:
 
 class TestNext:
     def test_stop_iteration_when_exhausted(self):
-        loader = _make_loader(["p0"], batch_size=1)
+        loader = _make_loader(1, batch_size=1)
         iter(loader)
-        with patch.object(TensioProblemBatch, _CREATE, return_value=MagicMock()):
+        with patch.object(TensioProblemBatch, _FROM_SOURCES, return_value=MagicMock()):
             next(loader)
         with pytest.raises(StopIteration):
             next(loader)
 
     def test_next_returns_batch(self):
         mock_batch = MagicMock(spec=TensioProblemBatch)
-        loader = _make_loader(["p0", "p1"], batch_size=2)
+        loader = _make_loader(2, batch_size=2)
         iter(loader)
-        with patch.object(TensioProblemBatch, _CREATE, return_value=mock_batch):
+        with patch.object(TensioProblemBatch, _FROM_SOURCES, return_value=mock_batch):
             assert next(loader) is mock_batch
 
     def test_advances_step_by_batch_size(self):
-        loader = _make_loader([f"p{i}" for i in range(4)], batch_size=2)
+        loader = _make_loader(4, batch_size=2)
         iter(loader)
-        with patch.object(TensioProblemBatch, _CREATE, return_value=MagicMock()):
+        with patch.object(TensioProblemBatch, _FROM_SOURCES, return_value=MagicMock()):
             next(loader)
         assert loader.current_step == 2
 
-    def test_passes_metadata_pad_shapes_and_cfg(self):
-        """The loader hands the batch creator plain metadata dicts (name/config_id/code_version/
-        storage_path) for the actors to download themselves, plus the dataset-max jit padding and the
-        client config — no driver-side download."""
-        loader = _make_loader(["a", "b"], batch_size=2)
+    def test_passes_its_networks_actors_and_pad_shapes(self):
+        """A batch gets its slice of the networks, the loader's actors and the shapes of the whole dataset."""
+        loader = _make_loader(3, batch_size=2)
         iter(loader)
-        with patch.object(TensioProblemBatch, _CREATE, return_value=MagicMock()) as create:
+        with patch.object(TensioProblemBatch, _FROM_SOURCES, return_value=MagicMock()) as from_sources:
             next(loader)
-        (sources, actor_pool), kw = create.call_args.args, create.call_args.kwargs
-        assert actor_pool is loader.actor_pool
-        assert all(isinstance(s, FeatureStoreSource) for s in sources)
-        assert [s.meta["name"] for s in sources] == ["a", "b"]
-        assert [s.meta["storage_path"] for s in sources] == ["a", "b"]
-        assert all(set(s.meta) == {"name", "config_id", "code_version", "storage_path"} for s in sources)
-        assert all(s.feature_store_cfg is _FS_CFG for s in sources)
-        assert kw["jit_pad_shapes"] == loader.jit_pad_shapes
-        assert kw["context_metrics"] is False
-        # the instances keep their own
-        assert kw["lever_parameters"] is None and kw["simulation_parameters"] is None and kw["loss_parameters"] is None
-
-    def test_passes_run_parameters(self):
-        """The run's parameters, those of the three blocks, go to the batch creator as they are, for the
-        actors to use them at load."""
-        run = {"lever_parameters": LeverParameters(shunts={"beta": 2.0}),
-               "simulation_parameters": SimulationParameters(retreat_scale=0.1),
-               "loss_parameters": LossParameters(lambda_j=0.5)}
-        loader = _make_loader(["a", "b"], batch_size=2, **run)
-        iter(loader)
-        with patch.object(TensioProblemBatch, _CREATE, return_value=MagicMock()) as create:
             next(loader)
-        for name, parameters in run.items():
-            assert create.call_args.kwargs[name] is parameters, name
+        first, second = from_sources.call_args_list
+        assert _labels(first.args[0]) == ["n0", "n1"] and _labels(second.args[0]) == ["n2"]
+        for call in (first, second):
+            assert call.kwargs["actor_pool"] is loader.actor_pool
+            assert call.kwargs["context_max_shape"] is loader.context_max_shape
+            assert call.kwargs["zero_decision_max_shape"] is loader.decision_max_shape
+            assert call.kwargs["jit_pad_shapes"] == loader.jit_pad_shapes
+            assert call.kwargs["context_metrics"] is False
 
     def test_passes_context_metrics_flag(self):
-        loader = _make_loader(["a", "b"], batch_size=2, context_metrics=True)
+        loader = _make_loader(2, batch_size=2, context_metrics=True)
         iter(loader)
-        with patch.object(TensioProblemBatch, _CREATE, return_value=MagicMock()) as create:
+        with patch.object(TensioProblemBatch, _FROM_SOURCES, return_value=MagicMock()) as from_sources:
             next(loader)
-        assert create.call_args.kwargs["context_metrics"] is True
+        assert from_sources.call_args.kwargs["context_metrics"] is True
 
-    def test_skips_slice_when_all_downloads_fail(self):
-        """create raises BatchInitError when every actor's download failed; the loader reports that slice
-        and returns the next non-empty batch instead of ending the epoch."""
+    def test_skips_slice_when_every_member_fails(self):
+        """The batch factory raises BatchInitError when every member failed to load; the loader reports that
+        slice and returns the next non-empty batch instead of ending the epoch."""
         good = MagicMock(spec=TensioProblemBatch)
-        loader = _make_loader([f"p{i}" for i in range(4)], batch_size=2)
+        loader = _make_loader(4, batch_size=2)
         iter(loader)
-        with patch.object(TensioProblemBatch, _CREATE, side_effect=[BatchInitError("all failed"), good]) as create:
+        with patch.object(TensioProblemBatch, _FROM_SOURCES, side_effect=[BatchInitError("all failed"), good]) as create:
             assert next(loader) is good      # first slice all-failed -> skipped -> second returned
         assert create.call_count == 2
         assert loader.current_step == 4      # advanced past BOTH slices
@@ -227,9 +253,9 @@ class TestNext:
     def test_stop_iteration_when_every_slice_fails(self):
         """If every slice all-fails, the loader advances through the dataset and finally raises
         StopIteration rather than looping forever."""
-        loader = _make_loader([f"p{i}" for i in range(4)], batch_size=2)
+        loader = _make_loader(4, batch_size=2)
         iter(loader)
-        with patch.object(TensioProblemBatch, _CREATE, side_effect=BatchInitError("all failed")):
+        with patch.object(TensioProblemBatch, _FROM_SOURCES, side_effect=BatchInitError("all failed")):
             with pytest.raises(StopIteration):
                 next(loader)
 
@@ -241,13 +267,51 @@ class TestNext:
 
 class TestStructureProperties:
     def test_context_structure_is_graph_structure(self):
-        assert isinstance(_make_loader(["p0"]).context_structure, GraphStructure)
+        assert isinstance(_make_loader(1).context_structure, GraphStructure)
 
     def test_decision_structure_is_graph_structure(self):
-        assert isinstance(_make_loader(["p0"]).decision_structure, GraphStructure)
+        assert isinstance(_make_loader(1).decision_structure, GraphStructure)
 
     def test_context_structure_is_module_level_constant(self):
-        assert _make_loader(["p0"]).context_structure is TensioInputStructure
+        assert _make_loader(1).context_structure is TensioInputStructure
 
     def test_decision_structure_is_module_level_constant(self):
-        assert _make_loader(["p0"]).decision_structure is TensioOutputStructure
+        assert _make_loader(1).decision_structure is TensioOutputStructure
+
+
+# ---------------------------------------------------------------------------
+# The real thing: networks in, batches out
+# ---------------------------------------------------------------------------
+
+
+class TestOnNetworks:
+    def test_iterates_over_batches_padded_to_the_whole_dataset(self, actor_pool, ieee118_variant_data):
+        """Three IEEE-118 variants of 13, 10 and 10 controllable shunts, two per batch: every batch is padded
+        to the largest of the three, the second batch included, which only holds a smaller one; an epoch
+        yields each problem once and the next epoch starts again from the same networks, left untouched."""
+        members = [*ieee118_variant_data, ieee118_variant_data[1]]
+        cfg = members[0][4]
+        networks = [pn.load(network_path) for network_path, *_ in members]
+        shunts_before = [network.get_shunt_compensators(all_attributes=True).copy() for network in networks]
+        loader = TensioProblemLoader(
+            networks, BATCH_SIZE, actor_pool=actor_pool,
+            lever_selection=[LeverSelection.from_csv(lines_path=lines_path, shunts_path=shunts_path,
+                                                     secondary_voltage_control_path=zones_path)
+                             for _, lines_path, shunts_path, zones_path, _ in members],
+            loss_selection=loss_selection(cfg), **run_parameters(cfg))
+
+        assert len(loader) == 2 and loader.jit_pad_shapes["levers"]["controllable_shunts"] == 13
+        for _ in range(2):  # two epochs
+            names = []
+            for batch in loader:  # used before the next one is asked for: the batches share the loader's actors
+                names.append(batch.names)
+                assert isinstance(batch, TensioProblemBatch) and batch.failures == []
+                decision, _ = batch.get_zero_decision()
+                assert decision.hyper_edge_sets["controllable_shunts"].n_obj == 13
+                assert batch.context.hyper_edge_sets["controllable_shunts"].n_obj == 13
+                scores, _ = batch.get_score(decision=decision)
+                gradient, _ = batch.get_gradient(decision=decision)
+                assert np.all(np.isfinite(scores)) and gradient.is_batch
+            assert names == [[networks[0].id, networks[1].id], [networks[2].id]]
+        for network, before in zip(networks, shunts_before):
+            pd.testing.assert_frame_equal(network.get_shunt_compensators(all_attributes=True), before)

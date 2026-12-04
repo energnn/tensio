@@ -10,9 +10,9 @@ pool of such actors the batches take theirs from."""
 import logging
 
 import ray
+from energnn.graph import Graph
 
 from ..problem import TensioProblem
-from ..process import LeverParameters, LossParameters, SimulationParameters
 from .sources import InitResult
 
 logger = logging.getLogger("tensio")
@@ -28,15 +28,17 @@ def parse_log_level(name: str, default: int) -> int:
 
 
 @ray.remote
-class TensioProblemRay(TensioProblem):
-    """Remote Ray actor wrapping a :class:`~tensio.problem.TensioProblem`.
+class TensioProblemRay:
+    """The Ray actor hosting one member of a batch: a :class:`~tensio.problem.TensioProblem` in its own
+    process, which answers for it.
 
     Created empty by a :class:`TensioActorPool`, which sets its CPUs, memory and environment, then loaded with
     :meth:`initialize` before any oracle method is called.
     """
 
     def __init__(self):
-        TensioProblem.__init__(self, process=None, context=None, zero_decision=None)  # initialize() loads it
+        #: The member this actor hosts, ``None`` until :meth:`initialize` loads one.
+        self.problem: TensioProblem | None = None
 
     def configure_logging(self, *, olf_log_level: str = "WARNING", tensio_log_level: str = "INFO") -> None:
         """Set the OLF (``powsybl``) and tensio logger levels in THIS actor's process.
@@ -48,38 +50,34 @@ class TensioProblemRay(TensioProblem):
         logging.getLogger("powsybl").setLevel(parse_log_level(olf_log_level, logging.WARNING))
         logging.getLogger("tensio").setLevel(parse_log_level(tensio_log_level, logging.INFO))
 
-    def initialize(self, *, source, jit_pad_shapes: dict | None = None,
-                   lever_parameters: LeverParameters | None = None,
-                   simulation_parameters: SimulationParameters | None = None,
-                   loss_parameters: LossParameters | None = None) -> InitResult:
-        """Load this actor's problem from *source* (a :mod:`tensio.training.sources` source: raw files, a saved
-        instance or a feature-store download). A failure is returned, not raised, so the batch can drop this member
-        and keep the others. A diverged member yields a retreat gradient toward the zero decision instead of
-        raising (:meth:`~tensio.process.TensioProcess.get_gradient`), so batch.get_gradient never crashes on it.
-        *jit_pad_shapes* are the dataset-wide padding targets of the gradient's jits (compile once).
-        *lever_parameters*, *simulation_parameters* and *loss_parameters* are the run's, used in place of the
-        source's own
-        (:meth:`~tensio.process.TensioProcess.use_parameters`); ``None`` keeps the source's."""
+    def initialize(self, *, source, jit_pad_shapes: dict | None = None) -> InitResult:
+        """Load this actor's problem from *source* (:mod:`tensio.training.sources`: a network, or an instance
+        to download). A failure is returned, not raised, so the batch can drop this member and keep the
+        others. A diverged member yields a retreat gradient toward the zero decision instead of raising
+        (:meth:`~tensio.process.TensioProcess.get_gradient`), so the batch's get_gradient never crashes on it.
+        *jit_pad_shapes* are the dataset-wide padding targets of the gradient's jits (compile once)."""
         try:
-            problem = source.load(self)
-            problem.process.use_parameters(lever_parameters=lever_parameters,
-                                           simulation_parameters=simulation_parameters,
-                                           loss_parameters=loss_parameters)
+            problem = source.load()
         except Exception as e:
             logger.exception("actor failed to load '%s': %s", source.label, e)
             return InitResult(False, source.label, type(e).__name__, str(e))
-        self.process = problem.process
-        self.process.jit_pad_shapes = jit_pad_shapes
-        self.context = problem.context
-        self.zero_decision = problem.zero_decision
+        problem.process.jit_pad_shapes = jit_pad_shapes
+        self.problem = problem
         return InitResult(True, source.label)
 
-    def feature_store_client(self, feature_store_cfg):
-        """This actor's feature-store client, built once from its config: a client is not sent across Ray."""
-        if getattr(self, "_fs_client", None) is None:
-            import hydra
-            self._fs_client = hydra.utils.instantiate(feature_store_cfg)
-        return self._fs_client
+    def get_context(self, step_with_metrics: bool = False, step: int | None = None) -> tuple[Graph, dict]:
+        return self.problem.get_context(step_with_metrics=step_with_metrics, step=step)
+
+    def get_zero_decision(self, step_with_metrics: bool = False, step: int | None = None) -> tuple[Graph, dict]:
+        return self.problem.get_zero_decision(step_with_metrics=step_with_metrics, step=step)
+
+    def get_score(self, *, decision: Graph, step_with_metrics: bool = False,
+                  step: int | None = None) -> tuple[float, dict]:
+        return self.problem.get_score(decision=decision, step_with_metrics=step_with_metrics, step=step)
+
+    def get_gradient(self, *, decision: Graph, step_with_metrics: bool = False,
+                     step: int | None = None) -> tuple[Graph, dict]:
+        return self.problem.get_gradient(decision=decision, step_with_metrics=step_with_metrics, step=step)
 
 
 class TensioActorPool:

@@ -4,91 +4,79 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-"""Where an actor's problem comes from — raw grid files, a saved instance, or a feature-store download onto
-the actor's own node — and how a load that failed is reported back to the batch."""
-import shutil
-import tempfile
+"""Where an actor's problem comes from, and how a load that failed is reported back to the batch.
+
+A source is what a batch hands each of its actors: ``label``, the name of its member, and ``load()``, which
+returns the member's :class:`~tensio.problem.TensioProblem` and runs in the actor's process. Here, a network
+(:class:`NetworkSource`); :mod:`tensio.feature_store` has the one that downloads an instance."""
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from pathlib import Path
-from typing import TYPE_CHECKING
 
 import pypowsybl.network as pn
 
 from ..problem import TensioProblem
 from ..process import LeverParameters, LeverSelection, LossParameters, LossSelection, SimulationParameters
 
-if TYPE_CHECKING:
-    from .actor import TensioProblemRay
 
+@dataclass(frozen=True, eq=False)
+class NetworkSource:
+    """A network and the description of its problem: the actor builds ``TensioProblem(network, ...)``. The
+    network reaches the actor as a copy, so the caller's is left untouched."""
 
-@dataclass(frozen=True)
-class FileSource:
-    """A network file: the actor loads it and creates the problem (``TensioProblem.create``) with the
-    selections and parameters of the three blocks, ``None`` for their defaults."""
-
-    network_path: str
+    network: pn.Network
     lever_selection: LeverSelection | None = None
     lever_parameters: LeverParameters | None = None
     simulation_parameters: SimulationParameters | None = None
     loss_selection: LossSelection | None = None
     loss_parameters: LossParameters | None = None
-    name: str | None = None  # default: the network path
 
     @property
     def label(self) -> str:
-        return self.name or self.network_path
+        return str(self.network.id)
 
-    def load(self, actor: "TensioProblemRay") -> TensioProblem:
-        return TensioProblem.create(
-            pn.load(self.network_path), lever_selection=self.lever_selection, lever_parameters=self.lever_parameters,
+    def load(self) -> TensioProblem:
+        return TensioProblem(
+            self.network, lever_selection=self.lever_selection, lever_parameters=self.lever_parameters,
             simulation_parameters=self.simulation_parameters, loss_selection=self.loss_selection,
             loss_parameters=self.loss_parameters)
 
 
-@dataclass(frozen=True)
-class SavedSource:
-    """A problem saved by ``TensioProblem.save`` (directory or zip), on a filesystem the actor can read."""
+def network_sources(networks: Iterable[pn.Network], *,
+                    lever_selection: LeverSelection | Sequence[LeverSelection] | None = None,
+                    lever_parameters: LeverParameters | None = None,
+                    simulation_parameters: SimulationParameters | None = None,
+                    loss_selection: LossSelection | Sequence[LossSelection] | None = None,
+                    loss_parameters: LossParameters | None = None) -> list[NetworkSource]:
+    """One :class:`NetworkSource` per network. The parameters are those of all the networks; a selection is
+    the same for all of them or, given as a sequence, one per network.
 
-    path: str
-    name: str | None = None  # default: the path
+    :raises TypeError: If *networks* is one network.
+    :raises ValueError: If a sequence of selections has not one selection per network.
+    """
+    if isinstance(networks, pn.Network):
+        raise TypeError("Expected a list of networks, got one network: give [network].")
+    networks = list(networks)
+    lever_selections = _one_per_network(lever_selection, LeverSelection, len(networks))
+    loss_selections = _one_per_network(loss_selection, LossSelection, len(networks))
+    return [NetworkSource(network, lever_selection=levers, lever_parameters=lever_parameters,
+                          simulation_parameters=simulation_parameters, loss_selection=loss,
+                          loss_parameters=loss_parameters)
+            for network, levers, loss in zip(networks, lever_selections, loss_selections)]
 
-    @property
-    def label(self) -> str:
-        return self.name or self.path
 
-    def load(self, actor: "TensioProblemRay") -> TensioProblem:
-        return TensioProblem.load(path=self.path)
-
-
-@dataclass(frozen=True)
-class FeatureStoreSource:
-    """A feature-store instance the actor downloads to its OWN node's disk, then loads: the multi-node path,
-    no shared or driver filesystem assumed. *meta*: ``name`` / ``config_id`` / ``code_version`` /
-    ``storage_path``; *feature_store_cfg*: the Hydra config of the client, built once per actor."""
-
-    meta: dict
-    feature_store_cfg: object
-
-    @property
-    def label(self) -> str:
-        return str(self.meta.get("name"))
-
-    def load(self, actor: "TensioProblemRay") -> TensioProblem:
-        local_dir = tempfile.mkdtemp(prefix="tensio_instance_")
-        try:
-            # Load the path download_instance RETURNS: the file name comes from the server and need not equal
-            # storage_path; unzip=False keeps the zip, which TensioProblem.load opens directly.
-            local = actor.feature_store_client(self.feature_store_cfg).download_instance(
-                name=self.meta["name"], config_id=self.meta["config_id"], code_version=self.meta["code_version"],
-                output_dir=Path(local_dir), unzip=False)
-            return TensioProblem.load(path=str(local))
-        finally:
-            shutil.rmtree(local_dir, ignore_errors=True)  # the loaded problem is fully in memory now
+def _one_per_network(selection, kind: type, n_networks: int) -> list:
+    if selection is None or isinstance(selection, kind):
+        return [selection] * n_networks
+    selections = list(selection)
+    if len(selections) != n_networks:
+        raise ValueError(f"Expected one {kind.__name__} or one per network ({n_networks}), got {len(selections)}.")
+    return selections
 
 
 @dataclass(frozen=True)
 class InitResult:
-    """What an actor returns from :meth:`TensioProblemRay.initialize`: whether its source loaded, and why not."""
+    """What an actor returns from :meth:`TensioProblemRay.initialize
+    <tensio.training.actor.TensioProblemRay.initialize>`: whether its source loaded, and why not."""
 
     success: bool
     name: str

@@ -5,91 +5,134 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 
+"""The loader energnn trains on: it iterates over the batches of a list of networks."""
 import logging
 import random
+from collections.abc import Sequence
 
 import numpy as np
-from energnn.graph import GraphShape
+import pypowsybl.network as pn
+from energnn.graph import GraphShape, max_shape
 from energnn.problem import ProblemLoader
-from energnn_feature_store_client import ProblemDataset
 
 from ..graphs import TensioStructures
-from ..process import LeverParameters, LossParameters, SimulationParameters
+from ..process import LeverParameters, LeverSelection, LossParameters, LossSelection, SimulationParameters
 from .actor import TensioActorPool
 from .batch import BatchInitError, TensioProblemBatch
-from .sources import FeatureStoreSource
+from .collation import normalize_shape
+from .sources import network_sources
 
 logger = logging.getLogger("tensio")
 driver_logger = logging.getLogger(__name__)
 
 
 class TensioProblemLoader(TensioStructures, ProblemLoader):
-    """Iterator over :class:`~tensio.training.batch.TensioProblemBatch` instances for training or evaluation.
+    """Iterates over the :class:`~tensio.training.batch.TensioProblemBatch` of a list of networks, for
+    training or evaluation, compliant with the :class:`~energnn.problem.ProblemLoader` API. The networks and
+    a batch size are all it takes::
 
-    Downloads problem instances from a remote
-    :class:`~energnn_feature_store_client.FeatureStoreClient`, distributes them
-    across the actors of a :class:`~tensio.training.actor.TensioActorPool`, and yields one
-    :class:`~tensio.training.batch.TensioProblemBatch` per iteration.
+        loader = TensioProblemLoader(networks, batch_size=4)
 
-    :param batch_size: Number of problem instances per batch, each hosted by an actor of the pool.
-    :param dataset: Dataset object exposing instance paths and maximum graph shapes.
-    :param actor_pool: The pool whose actors host the members of every batch, at least ``batch_size`` of them.
-        Loaders given the same pool share its actors.
-    :param shuffle: Whether to shuffle instances at each epoch.
+    Each batch gets the next networks, which the actors of a pool
+    (:class:`~tensio.training.actor.TensioActorPool`) turn into problems on copies: the caller's networks are
+    left untouched and serve every epoch. The batches share those actors, so a batch is to be used before the
+    next one is asked for.
+
+    Every problem is built once at construction, to measure the largest context and the largest decision
+    of the dataset (:attr:`context_max_shape`, :attr:`decision_max_shape`). Every batch is padded to them, so
+    that what runs on a batch (the model, the gradient's jits) is compiled once for the whole run.
+
+    :param networks: The pypowsybl networks, one problem each.
+    :param batch_size: Number of problems per batch.
+    :param lever_selection: Which levers a decision acts on (:class:`~tensio.process.LeverSelection`): one
+        for all the networks or a sequence of them, one per network. ``None`` = ``LeverSelection()``.
+    :param lever_parameters: How a decision moves them, for all the problems
+        (:class:`~tensio.process.LeverParameters`). ``None`` = ``LeverParameters()``.
+    :param simulation_parameters: The parameters of the simulation, for all the problems
+        (:class:`~tensio.process.SimulationParameters`). ``None`` = ``SimulationParameters()``.
+    :param loss_selection: Which elements the loss optimises (:class:`~tensio.process.LossSelection`): one
+        for all the networks or a sequence of them, one per network. ``None`` = ``LossSelection()``.
+    :param loss_parameters: The dead-bands and weights of the loss, for all the problems
+        (:class:`~tensio.process.LossParameters`). ``None`` = ``LossParameters()``.
+    :param shuffle: Whether to shuffle the problems at each epoch.
     :param seed: Random seed used for shuffling.
-    :param lever_parameters: The run's lever parameters, e.g. ``LeverParameters(shunts={"beta": 2.0})``: how
-        a decision moves the levers (factors, ``beta``, ``max_logit``, ``lookahead``), which every instance
-        uses in place of the ones it was built with. ``None`` keeps each instance's.
-    :param simulation_parameters: The run's simulation parameters, e.g.
-        ``SimulationParameters(retreat_scale=0.1)``, which every instance uses in place of the ones it was
-        built with. ``None`` keeps each instance's.
-    :param loss_parameters: The run's loss parameters, e.g. ``LossParameters(lambda_j=0.5)``: the dead-bands
-        and weights (``epsilon_*``, ``lambda_*``), which every instance uses in place of the ones it was
-        built with. ``None`` keeps each instance's. Each replaces all of an instance's parameters for its
-        block; an
-        instance keeps the levers its decision acts on and the elements its loss optimises
-        (:meth:`~tensio.process.TensioProcess.use_parameters`).
     :param context_metrics: Whether batches return full context statistics when ``step_with_metrics=True``.
-    :raises ValueError: If *actor_pool* has fewer than ``batch_size`` actors.
+    :param actor_pool: The pool whose actors host the members of every batch, at least ``batch_size`` of them.
+        Loaders given the same pool share its actors. ``None``: a new pool of ``batch_size`` actors.
+    :raises ValueError: If there is no network, or if *actor_pool* has fewer than ``batch_size`` actors.
+    :raises BatchInitError: If no problem could be built.
+
+    A loader belongs to no feature store: :class:`tensio.feature_store.FeatureStoreProblemLoader` is the one
+    that iterates over a dataset of one.
     """
 
-    def __init__(
-        self,
-        batch_size: int,
-        dataset: ProblemDataset,
-        actor_pool: TensioActorPool,
-        shuffle: bool = False,
-        seed: int = 0,
-        lever_parameters: LeverParameters | None = None,
-        simulation_parameters: SimulationParameters | None = None,
-        loss_parameters: LossParameters | None = None,
-        feature_store_cfg=None,
-        context_metrics: bool = False,
-    ):
-        if actor_pool.max_actors < batch_size:
+    #: The batches this loader yields.
+    _batch_class = TensioProblemBatch
+
+    def __init__(self, networks: Sequence[pn.Network], batch_size: int, *,
+                 lever_selection: LeverSelection | Sequence[LeverSelection] | None = None,
+                 lever_parameters: LeverParameters | None = None,
+                 simulation_parameters: SimulationParameters | None = None,
+                 loss_selection: LossSelection | Sequence[LossSelection] | None = None,
+                 loss_parameters: LossParameters | None = None,
+                 shuffle: bool = False, seed: int = 0, context_metrics: bool = False,
+                 actor_pool: TensioActorPool | None = None):
+        sources = network_sources(networks, lever_selection=lever_selection, lever_parameters=lever_parameters,
+                                  simulation_parameters=simulation_parameters, loss_selection=loss_selection,
+                                  loss_parameters=loss_parameters)
+        self._setup(sources, batch_size, shuffle=shuffle, seed=seed, context_metrics=context_metrics,
+                    actor_pool=actor_pool)
+
+    def _setup(self, sources: list, batch_size: int, *, shuffle: bool, seed: int, context_metrics: bool,
+               actor_pool: TensioActorPool | None, context_max_shape: GraphShape | None = None,
+               decision_max_shape: GraphShape | None = None) -> None:
+        """Make this the loader of *sources* (:mod:`tensio.training.sources`), one problem each. The two shapes
+        are those every batch is padded to; ``None``: measured, by building every problem once."""
+        if actor_pool is not None and actor_pool.max_actors < batch_size:
             raise ValueError(f"A loader needs one actor per member of a batch: the pool has "
                              f"{actor_pool.max_actors} actor(s) for a batch size of {batch_size}.")
+        #: What each problem is loaded from, in the order of the current epoch.
+        self.sources = list(sources)
         self.batch_size = batch_size
-        self.dataset = dataset
-        # Config (not the instance) for the feature-store client, forwarded to the Ray actors so each
-        # downloads its OWN instance on its OWN node (FeatureStoreSource) — the multi-node
-        # path. None keeps the caller responsible for pre-placing files (single-node/testing).
-        self.feature_store_cfg = feature_store_cfg
-        self.actor_pool = actor_pool
         self.shuffle = shuffle
         self.context_metrics = context_metrics
-        # Handed to every batch, whose actors use them as they load.
-        self.lever_parameters = lever_parameters
-        self.simulation_parameters = simulation_parameters
-        self.loss_parameters = loss_parameters
-        random.seed(seed)
-        self.context_max_shape = GraphShape.from_jsonable_dict(self.dataset.context_max_shape)
-        self.decision_max_shape = GraphShape.from_jsonable_dict(self.dataset.decision_max_shape)
-        self.jit_pad_shapes = self._build_jit_pad_shapes()
-        self.instances_count = self.dataset.size
-        full_batch_count = self.instances_count // batch_size
-        self.batch_count = full_batch_count if self.instances_count % batch_size == 0 else full_batch_count + 1
+        #: The pool whose actors host the members of every batch.
+        self.actor_pool = TensioActorPool(max_actors=batch_size) if actor_pool is None else actor_pool
+        self._random = random.Random(seed)
+        self.instances_count = len(self.sources)
+        self.batch_count = -(-self.instances_count // batch_size)
         self.current_step = 0
+        #: The shapes every batch is padded to, the largest of the dataset, and the padding targets of the
+        #: gradient's jits made from them.
+        self.context_max_shape, self.decision_max_shape, self.jit_pad_shapes = context_max_shape, decision_max_shape, None
+        if context_max_shape is None or decision_max_shape is None:
+            self.context_max_shape, self.decision_max_shape = self._measured_max_shapes()
+        self.jit_pad_shapes = self._build_jit_pad_shapes()
+
+    def _batch(self, sources: list) -> TensioProblemBatch:
+        """The batch of *sources*, padded to the shapes of the dataset (to its own largest member while they
+        are being measured)."""
+        return self._batch_class._from_sources(
+            sources, actor_pool=self.actor_pool, context_metrics=self.context_metrics,
+            context_max_shape=self.context_max_shape, zero_decision_max_shape=self.decision_max_shape,
+            jit_pad_shapes=self.jit_pad_shapes)
+
+    def _measured_max_shapes(self) -> tuple[GraphShape, GraphShape]:
+        """The largest context and the largest decision of the dataset, each batch built once to read them."""
+        if not self.sources:
+            raise ValueError("A loader needs at least one network.")
+        context_shapes, decision_shapes = [], []
+        for start in range(0, self.instances_count, self.batch_size):
+            try:
+                batch = self._batch(self.sources[start:start + self.batch_size])
+            except BatchInitError as e:
+                driver_logger.warning("Problems [%d:%d] could not be measured: %s", start, start + self.batch_size, e)
+                continue
+            context_shapes.append(batch.max_context_shape)
+            decision_shapes.append(batch.max_zero_decision_shape)
+        if not context_shapes:
+            raise BatchInitError("no problem of the loader could be built")
+        return normalize_shape(max_shape(context_shapes)), normalize_shape(max_shape(decision_shapes))
 
     def _build_jit_pad_shapes(self) -> dict:
         """Dataset-wide padding targets for the gradient's jits (``process.jit_pad_shapes``, see
@@ -104,25 +147,22 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
                 "levers": {k: count(decision, k) for k in decision["hyper_edge_sets"]}}
 
     def __iter__(self) -> "TensioProblemLoader":
-        """Reset the iterator, optionally reshuffling the instance list.
+        """Reset the iterator, optionally reshuffling the problems.
 
         :returns: ``self``.
         """
         if self.shuffle:
-            random.shuffle(self.dataset.instances)
+            self._random.shuffle(self.sources)
         self.current_step = 0
         return self
 
     def __next__(self) -> TensioProblemBatch:
-        """Return the next :class:`~tensio.training.batch.TensioProblemBatch`.
-
-        Each actor downloads its OWN instance to node-local disk and loads it (multi-node safe — no shared
-        driver filesystem assumed; downloads run in parallel across the actors). A slice whose actors all
-        fail to download is reported with warnings and skipped; StopIteration is raised only once the
-        dataset is exhausted.
+        """Return the next batch, each of its members loaded by its own actor. A slice whose members all fail
+        to load is reported with a warning and skipped; StopIteration is raised only once the dataset is
+        exhausted.
 
         :returns: The next batch of problems.
-        :raises StopIteration: When all instances have been consumed.
+        :raises StopIteration: When all the problems have been consumed.
         """
         while True:
             if self.current_step >= self.instances_count:
@@ -132,30 +172,12 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
             batch_end = min(self.current_step + self.batch_size, self.instances_count)
             self.current_step = batch_end
 
-            # Each actor downloads its own instance on its own node, from plain metadata dicts (no driver
-            # download, no driver-local cache).
-            sources = [
-                FeatureStoreSource(meta={"name": m.name, "config_id": m.config_id,
-                                         "code_version": m.code_version, "storage_path": m.storage_path},
-                                   feature_store_cfg=self.feature_store_cfg)
-                for m in self.dataset.instances[batch_start:batch_end]
-            ]
-            logger.debug(f"Loading problems {[s.label for s in sources]}")
+            sources = self.sources[batch_start:batch_end]
+            logger.debug(f"Loading problems {[source.label for source in sources]}")
             try:
-                batch = TensioProblemBatch.create(
-                    sources, self.actor_pool,
-                    context_max_shape=self.context_max_shape,
-                    zero_decision_max_shape=self.decision_max_shape,
-                    jit_pad_shapes=self.jit_pad_shapes,
-                    context_metrics=self.context_metrics,
-                    lever_parameters=self.lever_parameters,
-                    simulation_parameters=self.simulation_parameters,
-                    loss_parameters=self.loss_parameters,
-                )
+                return self._batch(sources)
             except BatchInitError as e:
-                driver_logger.warning("Skipping instances [%d:%d]: %s", batch_start, batch_end, e)
-                continue
-            return batch
+                driver_logger.warning("Skipping problems [%d:%d]: %s", batch_start, batch_end, e)
 
     def __len__(self) -> int:
         """Return the number of batches per epoch."""

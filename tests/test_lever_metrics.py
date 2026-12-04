@@ -23,8 +23,7 @@ import os
 import numpy as np
 import pytest
 
-from tensio.training.batch import TensioProblemBatch
-from tests.from_files import file_source
+from tests.from_files import batch_from_files
 
 _REFERENCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "lever_metrics_reference.json")
 _UPDATE = os.environ.get("UPDATE_LEVER_METRICS_REFERENCE") == "1"
@@ -32,7 +31,7 @@ _UPDATE = os.environ.get("UPDATE_LEVER_METRICS_REFERENCE") == "1"
 
 @pytest.fixture(scope="module")
 def batch(actor_pool, ieee118_variant_data):
-    return TensioProblemBatch.create([file_source(*data) for data in ieee118_variant_data], actor_pool)
+    return batch_from_files(ieee118_variant_data, actor_pool=actor_pool)
 
 
 def _decision(batch):

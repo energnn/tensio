@@ -8,7 +8,7 @@
 (:meth:`LeverSelection.from_csv <tensio.process.LeverSelection.from_csv>`) and the ``problem`` config, with one
 section per block of the objective (``levers``, ``simulation``, ``loss``), each holding its ``selection`` and
 its ``parameters``."""
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 import pypowsybl.network as pn
 
@@ -21,7 +21,7 @@ from tensio.process import (
     SimulationParameters,
     TensioProcess,
 )
-from tensio.training.sources import FileSource
+from tensio.training.batch import TensioProblemBatch
 
 
 def _section(cfg: Mapping | None, block: str, half: str) -> Mapping:
@@ -51,7 +51,7 @@ def run_parameters(cfg: Mapping | None = None) -> dict:
 
 
 def descriptions(cfg: Mapping | None = None, **lever_paths) -> dict:
-    """The descriptions of a problem, as the keyword arguments of ``TensioProblem.create``: the lever
+    """The descriptions of a problem, as the keyword arguments of ``TensioProblem``: the lever
     selection from the CSVs, the others from *cfg*."""
     return {"lever_selection": LeverSelection.from_csv(**lever_paths), "loss_selection": loss_selection(cfg),
             **run_parameters(cfg)}
@@ -62,13 +62,19 @@ def process_from_files(*, network_path: str, cfg: Mapping | None = None, **lever
 
 
 def problem_from_files(*, network_path: str, cfg: Mapping | None = None, **lever_paths) -> TensioProblem:
-    return TensioProblem.create(pn.load(network_path), **descriptions(cfg, **lever_paths))
+    return TensioProblem(pn.load(network_path), **descriptions(cfg, **lever_paths))
 
 
-def file_source(network_path: str, lines_path: str | None = None, shunts_path: str | None = None,
-                secondary_voltage_control_path: str | None = None, cfg: Mapping | None = None,
-                name: str | None = None) -> FileSource:
-    """The source of the problem :func:`problem_from_files` builds, for an actor to build it."""
-    return FileSource(network_path, name=name, **descriptions(
-        cfg, lines_path=lines_path, shunts_path=shunts_path,
-        secondary_voltage_control_path=secondary_voltage_control_path))
+def batch_from_files(members: Sequence[tuple], **options) -> TensioProblemBatch:
+    """The batch of *members*, each ``(network_path, lines_path, shunts_path, secondary_voltage_control_path,
+    cfg)``: the problems :func:`problem_from_files` builds, here built by the actors of the batch. The lever
+    selection is each member's own, read from its CSVs; the other descriptions come from the cfg, which the
+    members share. *options* are those of :class:`~tensio.training.batch.TensioProblemBatch`."""
+    cfg = members[0][4]
+    assert all(member[4] is cfg for member in members), "the members of a batch share their cfg"
+    return TensioProblemBatch(
+        [pn.load(network_path) for network_path, *_ in members],
+        lever_selection=[LeverSelection.from_csv(lines_path=lines_path, shunts_path=shunts_path,
+                                                 secondary_voltage_control_path=zones_path)
+                         for _, lines_path, shunts_path, zones_path, _ in members],
+        loss_selection=loss_selection(cfg), **run_parameters(cfg), **options)
