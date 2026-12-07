@@ -17,7 +17,7 @@ path = [
   "pyproject.toml",
   "sonar-project.properties",
   "uv.lock",
-  "src/tensio/process/loadflow-parameters/default-loadflow-parameters.json",
+  "src/tensio/process/objective/simulation/default-loadflow-parameters.json",
   "tests/data/config/**",
   "tests/data/ieee118_gradient_reference.npz",
   "tests/data/lever_metrics_reference.json",
