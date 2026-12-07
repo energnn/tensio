@@ -16,7 +16,7 @@ import pypowsybl.network as pn
 from .loss import joule_term
 
 if TYPE_CHECKING:
-    from .function import ObjectiveFunction
+    from .loss import Loss
 
 
 def _nanmax0(a) -> float:
@@ -34,8 +34,8 @@ def _nanmax0(a) -> float:
 
 
 
-def monitoring_metrics(obj: "ObjectiveFunction", v: np.ndarray, lines: pd.DataFrame, twt: pd.DataFrame) -> dict:
-    """Raw physical metrics of a solved state (see :meth:`~tensio.process.objective.function.ObjectiveFunction.read_outputs`)."""
+def monitoring_metrics(obj: "Loss", v: np.ndarray, lines: pd.DataFrame, twt: pd.DataFrame) -> dict:
+    """Raw physical metrics of a solved state (see :meth:`~tensio.process.objective.loss.Loss.read_outputs`)."""
     def overloads(branches: pd.DataFrame, table: pd.DataFrame) -> tuple[int, float]:
         lim1, lim2 = obj.current_limits(table)
         i1_pu, i2_pu = branches.i1.to_numpy() / lim1, branches.i2.to_numpy() / lim2
@@ -59,7 +59,7 @@ def monitoring_metrics(obj: "ObjectiveFunction", v: np.ndarray, lines: pd.DataFr
     }
 
 
-def count_violations(obj: "ObjectiveFunction", network: pn.Network) -> int:
+def count_violations(obj: "Loss", network: pn.Network) -> int:
     """Monitored elements in violation at the solved state (no load flow): line and 2WT overloads
     (either side) plus bus over/under-voltages."""
     m = monitoring_metrics(obj, *obj.read_outputs(network))

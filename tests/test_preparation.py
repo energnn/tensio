@@ -12,7 +12,7 @@ import pypowsybl.loadflow as pp_lf
 import pypowsybl.network as pn
 import pytest
 
-from tensio.preparation.core import _initialize_shunts, set_missing_regulated_sides
+from tensio.process.objective.levers.preparation import _initialize_shunts, set_missing_regulated_sides
 
 _NET = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "networks", "ieee118.xiidm")
 

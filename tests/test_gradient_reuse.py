@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 from omegaconf import DictConfig
 
-import tensio.process.process as process_module
+import tensio.process.objective.score as score_module
 from tensio.problem import TensioProblem
 
 _CFG = DictConfig(
@@ -26,7 +26,7 @@ _CFG = DictConfig(
         "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 1.0},
         "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 1.0},
         "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-        "objective_function": {
+        "loss": {
             "epsilon_i": 0.05,
             "epsilon_v": 0.05,
             "lambda_i": 1.0,
@@ -51,13 +51,13 @@ def problem() -> TensioProblem:
 
 def test_get_gradient_reuses_the_score_load_flow(problem: TensioProblem, monkeypatch) -> None:
     calls = {"n": 0}
-    real_run_simulation = process_module.run_simulation
+    real_run_simulation = score_module.run_simulation
 
     def _counting(*args, **kwargs):
         calls["n"] += 1
         return real_run_simulation(*args, **kwargs)
 
-    monkeypatch.setattr(process_module, "run_simulation", _counting)
+    monkeypatch.setattr(score_module, "run_simulation", _counting)
 
     proc = problem.process
     zero_decision, _ = problem.get_zero_decision()
@@ -87,13 +87,13 @@ def test_get_gradient_reuses_the_score_load_flow(problem: TensioProblem, monkeyp
 
 def test_a_changed_decision_forces_a_new_solve(problem: TensioProblem, monkeypatch) -> None:
     calls = {"n": 0}
-    real_run_simulation = process_module.run_simulation
+    real_run_simulation = score_module.run_simulation
 
     def _counting(*args, **kwargs):
         calls["n"] += 1
         return real_run_simulation(*args, **kwargs)
 
-    monkeypatch.setattr(process_module, "run_simulation", _counting)
+    monkeypatch.setattr(score_module, "run_simulation", _counting)
 
     proc = problem.process
     zero_decision, _ = problem.get_zero_decision()
