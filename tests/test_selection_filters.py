@@ -7,7 +7,7 @@
 """The operator-specific selection filters are opt-in config, not hardcoded rules.
 
 ``select_monitored_elements`` takes ``countries`` and ``exclude_voltage_level_id_regex`` (both off by
-default), and the border reduction takes its home area from the same ``objective_function.countries``.
+default), and the border reduction takes its home area from the same ``loss.countries``.
 Runs on the real IEEE-118 fixture, whose substations all carry a country and some of whose monitored
 voltage levels have ids starting with ``.``, ``Z`` or a digit.
 """
@@ -18,9 +18,9 @@ import pypowsybl.network as pn
 import pytest
 from omegaconf import DictConfig
 
-from tensio.preparation._reduction import reduce_to_border, voltage_levels_to_keep
 from tensio.process import TensioProcess
 from tensio.process.objective.selection import SELECTION_KEYS, select_monitored_elements
+from tensio.reduction import reduce_to_border, voltage_levels_to_keep
 
 _DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 _NETWORK = os.path.join(_DATA, "networks", "ieee118.xiidm")
@@ -44,7 +44,7 @@ def _home_country(network: pn.Network) -> str:
 
 
 def test_new_keys_are_selection_only():
-    """Left out of SELECTION_KEYS they would be forwarded to ObjectiveFunction.__init__ (TypeError)."""
+    """Left out of SELECTION_KEYS they would be forwarded to Loss.__init__ (TypeError)."""
     assert {"countries", "exclude_voltage_level_id_regex"} <= set(SELECTION_KEYS)
 
 
@@ -83,14 +83,14 @@ def test_reduction_home_countries(network):
 
 
 def test_reduction_requires_countries():
-    """The border reduction's home area is objective_function.countries: no countries, no reduction."""
+    """The border reduction's home area is loss.countries: no countries, no reduction."""
     cfg = DictConfig({
         "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 0.2},
         "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 0.4},
         "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-        "objective_function": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+        "loss": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
     })
-    with pytest.raises(ValueError, match="objective_function.countries"):
+    with pytest.raises(ValueError, match="loss.countries"):
         TensioProcess.build_from_files(
             network_path=_NETWORK,
             lines_path=os.path.join(_DATA, "config", "controllable_lines.csv"),

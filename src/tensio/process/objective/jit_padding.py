@@ -4,7 +4,8 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-"""Shape stabilisation for the gradient's jits (:mod:`tensio.process.gradient.adjoint`, :mod:`tensio.process.gradient.relaxation`).
+"""Shape stabilisation for the gradient's jits (the loss cotangents of :mod:`tensio.process.objective.loss` and the lever relaxations of
+:mod:`tensio.process.objective.levers.relaxation`).
 
 jax.jit caches ONE XLA executable per distinct input SHAPE and never evicts. A Ray actor in TRAINING
 solves a different network every step (different #buses / #branches / #levers), so calling the jits with

@@ -9,7 +9,7 @@ zones, one module each, plus what the on/off ones share (:mod:`.binary`).
 
 A decision holds one delta δ per lever, in the hyper-edge set named by the family's ``key``. Each family
 maps δ to its physical action (``inject_decision``) and gives the gradient its relaxation
-(:meth:`relaxation`, used by :mod:`tensio.process.gradient.relaxation`): the binary families switch on the sign of a
+(:meth:`relaxation`, used by :mod:`tensio.process.objective.levers.relaxation`): the binary families switch on the sign of a
 logit ``z = z0 + δ·factor``, relaxed by a straight-through sigmoid weighted by ``beta`` plus an
 ``alpha_reg`` prior pulling ``z`` toward 0; the secondary voltage control family moves a zone's target voltage linearly in δ.
 

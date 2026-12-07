@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 """What the lever families share: the per-lever delta of a decision, and the on/off levers (shunts, lines)
-switched on the sign of a logit ``z = z0 + δ·factor``. The gradient (:mod:`tensio.process.gradient.relaxation`) relaxes
+switched on the sign of a logit ``z = z0 + δ·factor``. The gradient (:mod:`tensio.process.objective.levers.relaxation`) relaxes
 that switch with a straight-through sigmoid weighted by ``beta``, plus an ``alpha_reg`` prior pulling ``z``
 toward 0.
 """
