@@ -18,9 +18,9 @@ authors = [
 ]
 dependencies = [
     "energnn>=0.5.0",
-    "energnn-feature-store-client",
+    "energnn-feature-store-client>=0.1.0",
     "pypowsybl>=1.17.0",
-    "pypowsybl-to-energnn",
+    "pypowsybl-to-energnn>=0.1.0",
     "jax>=0.10.2",
     "numpy",
     "pandas",
@@ -46,11 +46,6 @@ packages = ["src/tensio"]
 
 [tool.hatch.build.targets.sdist]
 include = ["src", "LICENSE", "README.md", "pyproject.toml"]
-
-[tool.uv.sources]
-# Pinned by commit (from the element-classes and main branches) until both packages are released on PyPI.
-pypowsybl-to-energnn = { git = "https://github.com/energnn/pypowsybl-to-energnn", rev = "7c0fcdf9f7bdcad526dd61757c64514bf293a38b" }
-energnn-feature-store-client = { git = "https://github.com/energnn/energnn-feature-store", rev = "4f8985c9bf03fec0d508e85a590e4e8a4fe85960", subdirectory = "client" }
 
 [dependency-groups]
 dev = [
