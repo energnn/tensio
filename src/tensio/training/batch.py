@@ -35,20 +35,22 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
     shape, then collated into a single batched graph for GNN processing.
 
     :param actor_pool: The pool whose actors host the problems of the batch.
+    :param actors: The actors of the pool that host a member, in batch order: not all of them when a member
+        failed to load or when the batch is smaller than its pool.
     :param context: Collated context graph for the whole batch.
     :param max_context_shape: Padding shape used for context graphs.
     :param zero_decision: Collated zero-decision graph for the whole batch.
     :param max_zero_decision_shape: Padding shape used for decision graphs.
     :param context_metrics: Whether ``get_context(step_with_metrics=True)`` returns full context stats.
 
-    Built by :meth:`create`, which also sets ``actors`` (the actors of the pool that host a member, in batch
-    order), ``names`` (the members, in batch order) and ``failures`` (the ``InitResult`` of each source that
-    failed to load, its member dropped).
+    Built by :meth:`create`, which also sets ``names`` (the members, in batch order) and ``failures`` (the
+    ``InitResult`` of each source that failed to load, its member dropped).
     """
 
     def __init__(
         self,
         actor_pool: TensioActorPool,
+        actors: list,
         context: Graph,
         max_context_shape: GraphShape,
         zero_decision: Graph,
@@ -56,9 +58,7 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
         context_metrics: bool = False,
     ):
         self.actor_pool = actor_pool
-        #: The actors of the pool that host a member, in batch order: all of them, unless :meth:`create` says
-        #: which (a member that failed to load is dropped, a batch can be smaller than its pool).
-        self.actors: list = list(actor_pool.actors)
+        self.actors = list(actors)
         self.context = context
         self.max_context_shape = max_context_shape
         self.zero_decision = zero_decision
@@ -91,9 +91,8 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
                                           max_context_shape)
         zero_decision, zero_shape = collated([g for g, _ in ray.get([a.get_zero_decision.remote() for a in actors])],
                                              max_zero_decision_shape)
-        batch = cls(actor_pool, context, context_shape, zero_decision, zero_shape, context_metrics=context_metrics)
-        batch.actors = actors
-        return batch
+        return cls(actor_pool, actors, context, context_shape, zero_decision, zero_shape,
+                   context_metrics=context_metrics)
 
     @classmethod
     def create(
