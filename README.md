@@ -26,9 +26,9 @@ better:
 score = λ_i · current overloads + λ_v · voltage violations + λ_j · Joule losses
 ```
 
-- **current overloads**: `Σ relu(i / i_max − (1 − ε_i))²` over both sides of the lines and two-winding transformers,
+- **current overloads**: `Σ max(0, i / i_max − (1 − ε_i))²` over both sides of the lines and two-winding transformers,
   where `i_max` is the permanent current limit;
-- **voltage violations**: `Σ relu(u − (1 − ε_v))² + relu(ε_v − u)²` over the buses, where
+- **voltage violations**: `Σ max(0, u − (1 − ε_v))² + max(0, ε_v − u)²` over the buses, where
   `u = (v − v_min) / (v_max − v_min)` is the voltage normalized by its limits;
 - **Joule losses**: `Σ |p1 + p2|` over the lines and two-winding transformers, in MW.
 
@@ -37,8 +37,7 @@ terms: 1 by default for the overloads and for the voltage violations, and 0.01 f
 separate equally compliant states.
 
 The training is **self-supervised**: the GNN descends the gradient of this objective function with respect to its own
-decisions, computed by differentiating through the load flow. It needs no labelled data, such as decisions optimized
-beforehand.
+decisions, computed by differentiating through the load flow (*i.e.* no labels required).
 
 Tensio provides:
 
@@ -282,8 +281,8 @@ again in each of its workers:
 
 ## Supporting Institutions
 
-| RTE                                                                                                                                                                                                                                                | Université de Liège                                                                                                                                                                                                                                | INRIA                                                                                                                                                                                                                                                |
-|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| RTE                                                                                                                                                                                                                                                              | Université de Liège                                                                                                                                                                                                                                              | INRIA                                                                                                                                                                                                                                                              |
+|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | <img src="https://raw.githubusercontent.com/energnn/energnn/main/docs/_static/rte_white.png#gh-dark-mode-only" height="100px"/> <img src="https://raw.githubusercontent.com/energnn/energnn/main/docs/_static/rte_black.png#gh-light-mode-only" height="100px"/> | <img src="https://raw.githubusercontent.com/energnn/energnn/main/docs/_static/ulg_white.png#gh-dark-mode-only" height="100px"/> <img src="https://raw.githubusercontent.com/energnn/energnn/main/docs/_static/ulg_black.png#gh-light-mode-only" height="100px"/> | <img src="https://raw.githubusercontent.com/energnn/energnn/main/docs/_static/inria_white.png#gh-dark-mode-only" width="160px"/> <img src="https://raw.githubusercontent.com/energnn/energnn/main/docs/_static/inria_black.png#gh-light-mode-only" width="160px"/> |
 
 ## Cite Us
