@@ -54,14 +54,18 @@ def _dataset(storage_paths: list[str]):
     )
 
 
+def _actor_pool(max_actors: int):
+    """A stand-in TensioActorPool whose actors are mocks: no Ray."""
+    return SimpleNamespace(actors=[MagicMock(spec=TensioProblemRay) for _ in range(max_actors)], max_actors=max_actors)
+
+
 def _make_loader(storage_paths, *, batch_size=BATCH_SIZE, shuffle=False, seed=0, context_metrics=False):
     """Build a TensioProblemLoader with a fake dataset. Downloads happen on the actors (mocked), so no client
     stub is needed; feature_store_cfg is a sentinel the loader forwards to the batch creator."""
-    envs = [MagicMock(spec=TensioProblemRay) for _ in range(batch_size)]
     return TensioProblemLoader(
         batch_size=batch_size,
         dataset=_dataset(storage_paths),
-        envs=envs,
+        actor_pool=_actor_pool(batch_size),
         shuffle=shuffle,
         seed=seed,
         feature_store_cfg=_FS_CFG,
@@ -89,6 +93,28 @@ class TestInit:
 
     def test_batch_size_stored(self):
         assert _make_loader(["p0"], batch_size=3).batch_size == 3
+
+    def test_a_loader_without_a_pool_makes_one_of_batch_size_actors(self, monkeypatch):
+        make_pool = MagicMock(side_effect=lambda max_actors: _actor_pool(max_actors))
+        monkeypatch.setattr("tensio.training.loader.TensioActorPool", make_pool)
+        loader = TensioProblemLoader(batch_size=3, dataset=_dataset(["p0"]))
+        make_pool.assert_called_once_with(max_actors=3)
+        assert loader.actor_pool.max_actors == 3
+
+    def test_a_pool_smaller_than_the_batch_size_is_refused(self):
+        with pytest.raises(ValueError, match=r"2 actor\(s\) for a batch size of 3"):
+            TensioProblemLoader(batch_size=3, dataset=_dataset(["p0"]), actor_pool=_actor_pool(2))
+
+    def test_loaders_given_the_same_pool_share_its_actors(self):
+        """A train and a validation loader on one pool: their batches are created on the same actors, the
+        smaller batch size on the first of them."""
+        actor_pool = _actor_pool(4)
+        train = TensioProblemLoader(batch_size=4, dataset=_dataset(["p0"]), actor_pool=actor_pool)
+        val = TensioProblemLoader(batch_size=2, dataset=_dataset(["p1"]), actor_pool=actor_pool)
+        with patch.object(TensioProblemBatch, _CREATE, return_value=MagicMock()) as create:
+            next(iter(train))
+            next(iter(val))
+        assert [call.args[1] for call in create.call_args_list] == [actor_pool, actor_pool]
 
     def test_jit_pad_shapes_are_the_context_maxima(self):
         """buses, and lines + 2WTs, of the dataset's max context shape (upper bounds of the monitored ones)."""
@@ -160,7 +186,8 @@ class TestNext:
         iter(loader)
         with patch.object(TensioProblemBatch, _CREATE, return_value=MagicMock()) as create:
             next(loader)
-        sources, kw = create.call_args.args[1], create.call_args.kwargs
+        (sources, actor_pool), kw = create.call_args.args, create.call_args.kwargs
+        assert actor_pool is loader.actor_pool
         assert all(isinstance(s, FeatureStoreSource) for s in sources)
         assert [s.meta["name"] for s in sources] == ["a", "b"]
         assert [s.meta["storage_path"] for s in sources] == ["a", "b"]
