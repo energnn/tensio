@@ -54,6 +54,8 @@ Tensio provides:
 - **`tensio.feature_store`**, the same three classes plugged into an
   [EnerGNN Feature Store](https://github.com/energnn/energnn-feature-store), to train on large datasets.
 
+Tensio is for researchers, engineers and students, whether they work in industry or in academia.
+
 ## Documentation
 
 Work in progress. In the meantime, the docstrings describe every class and argument, and the
