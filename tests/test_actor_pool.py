@@ -4,7 +4,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-"""Tests for TensioActorPool: the options its actors are created with, and the pool a batch makes for itself.
+"""Tests for TensioActorPool: the options its actors are created with, and the actors a batch takes from its pool.
 
 The actor class is replaced by a recorder, so nothing here starts Ray. The batches of the other test modules
 take their actors from real pools.
@@ -87,11 +87,6 @@ class TestBatch:
                             lambda labels: [InitResult(False, label, "ValueError", "no") for label in labels])
         return [FileSource(f"{name}.xiidm", "lines.csv", "shunts.csv", "zones.csv", None, name=name)
                 for name in ("a", "b", "c")]
-
-    def test_a_batch_without_a_pool_makes_one_actor_per_source(self, actor_class, sources):
-        with pytest.raises(BatchInitError, match="no batch member loaded"):
-            TensioProblemBatch.create(sources)
-        assert actor_class.created == [{"num_cpus": 1, "memory": _GIB}] * 3
 
     def test_a_batch_takes_the_first_actors_of_the_pool_it_is_given(self, actor_class, sources):
         pool = TensioActorPool(memory_per_actor_gb=0.5, max_actors=4)

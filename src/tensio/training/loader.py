@@ -34,8 +34,7 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
     :param batch_size: Number of problem instances per batch, each hosted by an actor of the pool.
     :param dataset: Dataset object exposing instance paths and maximum graph shapes.
     :param actor_pool: The pool whose actors host the members of every batch, at least ``batch_size`` of them.
-        Loaders given the same pool share its actors. ``None``: a pool made for this loader,
-        ``TensioActorPool(max_actors=batch_size)``.
+        Loaders given the same pool share its actors.
     :param shuffle: Whether to shuffle instances at each epoch.
     :param seed: Random seed used for shuffling.
     :param context_metrics: Whether batches return full context statistics when ``step_with_metrics=True``.
@@ -46,16 +45,14 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
         self,
         batch_size: int,
         dataset: ProblemDataset,
-        actor_pool: TensioActorPool | None = None,
+        actor_pool: TensioActorPool,
         shuffle: bool = False,
         seed: int = 0,
         problem_cfg: DictConfig | None = None,
         feature_store_cfg=None,
         context_metrics: bool = False,
     ):
-        if actor_pool is None:
-            actor_pool = TensioActorPool(max_actors=batch_size)
-        elif actor_pool.max_actors < batch_size:
+        if actor_pool.max_actors < batch_size:
             raise ValueError(f"A loader needs one actor per member of a batch: the pool has "
                              f"{actor_pool.max_actors} actor(s) for a batch size of {batch_size}.")
         self.batch_size = batch_size

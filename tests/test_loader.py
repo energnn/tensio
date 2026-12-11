@@ -94,13 +94,6 @@ class TestInit:
     def test_batch_size_stored(self):
         assert _make_loader(["p0"], batch_size=3).batch_size == 3
 
-    def test_a_loader_without_a_pool_makes_one_of_batch_size_actors(self, monkeypatch):
-        make_pool = MagicMock(side_effect=lambda max_actors: _actor_pool(max_actors))
-        monkeypatch.setattr("tensio.training.loader.TensioActorPool", make_pool)
-        loader = TensioProblemLoader(batch_size=3, dataset=_dataset(["p0"]))
-        make_pool.assert_called_once_with(max_actors=3)
-        assert loader.actor_pool.max_actors == 3
-
     def test_a_pool_smaller_than_the_batch_size_is_refused(self):
         with pytest.raises(ValueError, match=r"2 actor\(s\) for a batch size of 3"):
             TensioProblemLoader(batch_size=3, dataset=_dataset(["p0"]), actor_pool=_actor_pool(2))

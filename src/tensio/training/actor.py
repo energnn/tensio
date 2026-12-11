@@ -26,36 +26,12 @@ def parse_log_level(name: str, default: int) -> int:
     return getattr(logging, key, default)
 
 
-def pypowsybl_ray_actor_options(
-    *, pypowsybl_xmx_gb: float, non_pypowsybl_memory_gb: float
-) -> dict:
-    """Build Ray options for one actor hosting a pypowsybl GraalVM isolate.
-
-    ``GRAALVM_OPTIONS`` is consumed while pypowsybl creates its isolate, so it must be present in the
-    Ray worker before that worker imports pypowsybl. Ray's ``memory`` is a scheduling reservation, not a
-    process hard limit: reserve the GraalVM heap plus Python, Ray, NumPy and native powsybl/C++ overhead.
-    """
-    if pypowsybl_xmx_gb <= 0:
-        raise ValueError(f"pypowsybl_xmx_gb must be positive, got {pypowsybl_xmx_gb!r}")
-    if non_pypowsybl_memory_gb < 0:
-        raise ValueError(
-            "non_pypowsybl_memory_gb must be non-negative, "
-            f"got {non_pypowsybl_memory_gb!r}"
-        )
-    xmx = f"{pypowsybl_xmx_gb:g}G"
-    reserved_bytes = int((pypowsybl_xmx_gb + non_pypowsybl_memory_gb) * 1024**3)
-    return {
-        "memory": reserved_bytes,
-        "runtime_env": {"env_vars": {"GRAALVM_OPTIONS": f"-Xmx{xmx}"}},
-    }
-
-
-@ray.remote(num_cpus=1, memory=1 * 1024 * 1024 * 1024)
+@ray.remote
 class TensioProblemRay(TensioProblem):
     """Remote Ray actor wrapping a :class:`~tensio.problem.TensioProblem`.
 
-    Created empty with ``TensioProblemRay.remote()``, then loaded with :meth:`initialize` before any oracle
-    method is called.
+    Created empty by a :class:`TensioActorPool`, which sets its CPUs, memory and environment, then loaded with
+    :meth:`initialize` before any oracle method is called.
     """
 
     def __init__(self):
@@ -101,18 +77,15 @@ class TensioActorPool:
 
         actor_pool = TensioActorPool(memory_per_actor_gb=0.5, max_actors=8)
 
-    A batch takes one actor per member from the pool it is given, and a loader gives its pool to every batch it
-    yields. Loaders given the same pool share its actors, a train and a validation loader for instance, instead
-    of each holding its own. A batch is then to be used before the next one is asked for, whichever loader it
-    comes from: the next one loads its own members into the same actors.
+    A batch takes one actor per member from its pool. Loaders given the same pool (train and validation, say)
+    share its actors, so a batch must be used before the next one is asked for: the next one loads its members
+    into the same actors.
 
     :param cpus_per_actor: CPUs Ray reserves for each actor.
-    :param memory_per_actor_gb: Memory Ray reserves for each actor, in GiB. It is a scheduling reservation, not
-        a limit: an actor starts only where that much is unreserved, and nothing stops it from using more.
+    :param memory_per_actor_gb: Memory Ray reserves for each actor, in GiB: a scheduling reservation, not a limit.
     :param max_actors: Number of actors of the pool: the largest batch it can host.
     :param pypowsybl_xmx_gb: Largest heap of each actor's pypowsybl (GraalVM) isolate, in GiB, at most
-        ``memory_per_actor_gb``: it sets ``GRAALVM_OPTIONS`` in the actor's environment, where pypowsybl reads it
-        as it creates its isolate. ``None``: pypowsybl's default.
+        ``memory_per_actor_gb``. ``None``: pypowsybl's default.
     :param env_vars: Environment variables of each actor's process, e.g. ``{"JAX_ENABLE_X64": "1"}``.
     :raises ValueError: If a size is not positive (the CPUs may be 0), or if the heap exceeds the memory.
     """

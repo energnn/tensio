@@ -34,9 +34,7 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
     :class:`~tensio.training.actor.TensioActorPool`. Context and decision graphs are padded to a common maximum
     shape, then collated into a single batched graph for GNN processing.
 
-    :param actor_pool: The pool whose actors host the problems of the batch.
-    :param actors: The actors of the pool that host a member, in batch order: not all of them when a member
-        failed to load or when the batch is smaller than its pool.
+    :param actors: The actors that host a member, in batch order.
     :param context: Collated context graph for the whole batch.
     :param max_context_shape: Padding shape used for context graphs.
     :param zero_decision: Collated zero-decision graph for the whole batch.
@@ -49,7 +47,6 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
 
     def __init__(
         self,
-        actor_pool: TensioActorPool,
         actors: list,
         context: Graph,
         max_context_shape: GraphShape,
@@ -57,7 +54,6 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
         max_zero_decision_shape: GraphShape,
         context_metrics: bool = False,
     ):
-        self.actor_pool = actor_pool
         self.actors = list(actors)
         self.context = context
         self.max_context_shape = max_context_shape
@@ -78,10 +74,10 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
         return list(scores), aggregate_switching_counts(merge_member_metrics(list(metrics_list)))
 
     @classmethod
-    def _collate(cls, actor_pool: TensioActorPool, actors: list, max_context_shape: GraphShape | None,
+    def _collate(cls, actors: list, max_context_shape: GraphShape | None,
                  max_zero_decision_shape: GraphShape | None, context_metrics: bool) -> "TensioProblemBatch":
-        """The batch of the initialised *actors* of *actor_pool*: their contexts and zero decisions padded to
-        the given shapes (``None``: the largest member's) and collated."""
+        """The batch of the initialised *actors*: their contexts and zero decisions padded to the given shapes
+        (``None``: the largest member's) and collated."""
         def collated(graphs: list[Graph], shape: GraphShape | None) -> tuple[Graph, GraphShape]:
             shape = shape if shape is not None else normalize_shape(max_shape([g.true_shape for g in graphs]))
             pad_for_collation(graphs, shape)
@@ -91,14 +87,14 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
                                           max_context_shape)
         zero_decision, zero_shape = collated([g for g, _ in ray.get([a.get_zero_decision.remote() for a in actors])],
                                              max_zero_decision_shape)
-        return cls(actor_pool, actors, context, context_shape, zero_decision, zero_shape,
+        return cls(actors, context, context_shape, zero_decision, zero_shape,
                    context_metrics=context_metrics)
 
     @classmethod
     def create(
         cls,
         sources: list["FileSource | SavedSource | FeatureStoreSource"],
-        actor_pool: TensioActorPool | None = None,
+        actor_pool: TensioActorPool,
         *,
         context_max_shape: GraphShape | None = None,
         zero_decision_max_shape: GraphShape | None = None,
@@ -111,17 +107,14 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
         A member whose source fails to load is dropped and logged; ``names`` / ``failures`` say which. Raises
         :class:`BatchInitError` when none loads.
 
-        :param actor_pool: The pool the batch takes its actors from, shared with whatever else was given it.
-            ``None``: a pool made for this batch, ``TensioActorPool(max_actors=len(sources))``.
+        :param actor_pool: The pool the batch takes its actors from.
         :param context_max_shape: Context padding shape; ``None``: the largest member's.
         :param zero_decision_max_shape: Decision padding shape; ``None``: the largest member's.
         :param jit_pad_shapes: Dataset-wide padding targets of the gradient's jits, set on every member.
         :param context_metrics: Whether ``get_context(step_with_metrics=True)`` returns full context stats.
         :raises ValueError: If *actor_pool* has fewer actors than there are sources.
         """
-        if actor_pool is None:
-            actor_pool = TensioActorPool(max_actors=len(sources))
-        elif actor_pool.max_actors < len(sources):
+        if actor_pool.max_actors < len(sources):
             raise ValueError(f"A batch needs one actor per member: the pool has {actor_pool.max_actors} actor(s) "
                              f"for {len(sources)} source(s).")
         actors = actor_pool.actors[: len(sources)]
@@ -134,7 +127,7 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
                                   len(failures), len(results), summarize_failures(failures))
         if not good:
             raise BatchInitError(f"no batch member loaded: {summarize_failures(failures)}")
-        batch = cls._collate(actor_pool, [actor for actor, _ in good], context_max_shape, zero_decision_max_shape,
+        batch = cls._collate([actor for actor, _ in good], context_max_shape, zero_decision_max_shape,
                              context_metrics)
         batch.names = [name for _, name in good]
         batch.failures = failures

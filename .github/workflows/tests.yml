@@ -15,46 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  quick:
-    # The pull request check.
-    name: Lint and quick tests
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout sources
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-        with:
-          python-version: "3.11"
-          enable-cache: true
-
-      - name: Install package
-        run: uv sync --locked
-
-      - name: Lint with ruff
-        run: .venv/bin/ruff check
-
-      # The venv python, not `uv run`: under `uv run`, Ray's uv hook rebuilds the environment in every worker.
-      # timeout_method=thread: the default signal method does not interrupt a blocked ray.get.
-      - name: Test with pytest
-        run: .venv/bin/python -m pytest -v --durations=20 -o timeout_method=thread
-
-      - name: Upload Ray logs
-        if: failure() || cancelled()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: ray-logs-quick
-          path: /tmp/ray/session_latest/logs
-          if-no-files-found: ignore
-
   tests:
-    name: Unit tests and coverage (Python ${{ matrix.python-version }})
-    if: github.event_name != 'pull_request'
+    name: Lint, tests and coverage (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -77,6 +39,11 @@ jobs:
       - name: Install package
         run: uv sync --locked
 
+      - name: Lint with ruff
+        run: .venv/bin/ruff check
+
+      # The venv python, not `uv run`: under `uv run`, Ray's uv hook rebuilds the environment in every worker.
+      # timeout_method=thread: the default signal method does not interrupt a blocked ray.get.
       - name: Test with pytest
         run: >-
           .venv/bin/python -m pytest -v --durations=20 -o timeout_method=thread

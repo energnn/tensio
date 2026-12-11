@@ -69,11 +69,10 @@ def ray_session():
 
 @pytest.fixture(scope="module")
 def actor_pool(request, ray_session):
-    """The actors of a test module: ``N_ACTORS`` of ``ACTOR_MEMORY_GB``, which host every batch of the module
-    and are released at its end, so that the session never holds more than these.
+    """The actors of a test module: ``N_ACTORS`` of ``ACTOR_MEMORY_GB``, released at its end. They host one
+    batch at a time: use a batch before making the next.
 
-    They hold the last batch made on them: a module that makes several batches uses each one before it makes
-    the next. A test that needs environment variables in its actors gives them as the parameter,
+    Environment variables for the actors are given as the parameter,
     ``pytest.mark.parametrize("actor_pool", [{...}], indirect=True)``.
     """
     from tensio.training.actor import TensioActorPool
