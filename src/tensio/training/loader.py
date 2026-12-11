@@ -15,7 +15,7 @@ from energnn_feature_store_client import ProblemDataset
 from omegaconf import DictConfig, OmegaConf
 
 from ..graphs import TensioStructures
-from .actor import TensioProblemRay
+from .actor import TensioActorPool
 from .batch import BatchInitError, TensioProblemBatch
 from .sources import FeatureStoreSource
 
@@ -28,35 +28,40 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
 
     Downloads problem instances from a remote
     :class:`~energnn_feature_store_client.FeatureStoreClient`, distributes them
-    across a pool of :class:`~tensio.training.batch.TensioProblemRay` actors, and yields one
+    across the actors of a :class:`~tensio.training.actor.TensioActorPool`, and yields one
     :class:`~tensio.training.batch.TensioProblemBatch` per iteration.
 
-    :param batch_size: Number of problem instances per batch (equals the number of actors).
+    :param batch_size: Number of problem instances per batch, each hosted by an actor of the pool.
     :param dataset: Dataset object exposing instance paths and maximum graph shapes.
-    :param envs: Pool of :class:`~tensio.training.batch.TensioProblemRay` Ray actors.
+    :param actor_pool: The pool whose actors host the members of every batch, at least ``batch_size`` of them.
+        Loaders given the same pool share its actors.
     :param shuffle: Whether to shuffle instances at each epoch.
     :param seed: Random seed used for shuffling.
     :param context_metrics: Whether batches return full context statistics when ``step_with_metrics=True``.
+    :raises ValueError: If *actor_pool* has fewer than ``batch_size`` actors.
     """
 
     def __init__(
         self,
         batch_size: int,
         dataset: ProblemDataset,
-        envs: list[TensioProblemRay],
+        actor_pool: TensioActorPool,
         shuffle: bool = False,
         seed: int = 0,
         problem_cfg: DictConfig | None = None,
         feature_store_cfg=None,
         context_metrics: bool = False,
     ):
+        if actor_pool.max_actors < batch_size:
+            raise ValueError(f"A loader needs one actor per member of a batch: the pool has "
+                             f"{actor_pool.max_actors} actor(s) for a batch size of {batch_size}.")
         self.batch_size = batch_size
         self.dataset = dataset
         # Config (not the instance) for the feature-store client, forwarded to the Ray actors so each
         # downloads its OWN instance on its OWN node (FeatureStoreSource) — the multi-node
         # path. None keeps the caller responsible for pre-placing files (single-node/testing).
         self.feature_store_cfg = feature_store_cfg
-        self.envs = envs
+        self.actor_pool = actor_pool
         self.shuffle = shuffle
         self.context_metrics = context_metrics
         # Only the network-dependent state (objective selection, lever definitions) is fixed when an
@@ -80,7 +85,8 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
         :func:`tensio.process.objective.jit_padding.target_len`), so they compile once for the whole run: the dataset's
         max context bus count and line + 2WT count (upper bounds of the monitored ones the loss reads), and
         the lever maxima of its decision shape."""
-        count = lambda shape, key: int(np.asarray(shape["hyper_edge_sets"].get(key, 0)).reshape(-1)[0])
+        def count(shape, key):
+            return int(np.asarray(shape["hyper_edge_sets"].get(key, 0)).reshape(-1)[0])
         context, decision = self.context_max_shape, self.decision_max_shape
         return {"n_bus": count(context, "buses"),
                 "n_branch": count(context, "lines") + count(context, "two_windings_transformers"),
@@ -126,7 +132,7 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
             logger.debug(f"Loading problems {[s.label for s in sources]}")
             try:
                 batch = TensioProblemBatch.create(
-                    self.envs, sources,
+                    sources, self.actor_pool,
                     context_max_shape=self.context_max_shape,
                     zero_decision_max_shape=self.decision_max_shape,
                     jit_pad_shapes=self.jit_pad_shapes,
@@ -137,7 +143,7 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
                 continue
 
             # Apply the run's objective weights / relaxation factors / estimator to the actors that survived
-            # (batch.envs is exactly the successfully-downloaded subset).
+            # (batch.actors is exactly the successfully-downloaded subset).
             if self._run_cfg:
                 batch.apply_run_config(self._run_cfg)
             return batch
