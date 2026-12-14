@@ -18,8 +18,8 @@ from zipfile import ZipFile, is_zipfile
 import pypowsybl.network as pn
 from energnn.graph import Graph
 
-from .preparation import set_missing_regulated_sides
-from .process import FAMILIES, ControllableSecondaryVoltageControlZones, ObjectiveFunction, TensioProcess
+from .process import FAMILIES, ControllableSecondaryVoltageControlZones, Loss, TensioProcess
+from .process.objective.levers.preparation import set_missing_regulated_sides
 
 logger = logging.getLogger("tensio")
 
@@ -35,7 +35,11 @@ _IIDM_EXT: dict[str, str] = {"JIIDM": "jiidm", "BIIDM": "biidm", "XIIDM": "xiidm
 
 #: The serialised components of a process, by state key: its attribute name, which is also the key of
 #: their ``problem:`` config (the lever families under their ``key``).
-COMPONENTS = {"objective_function": ObjectiveFunction, **{f.key: f for f in FAMILIES}}
+COMPONENTS = {"loss": Loss, **{f.key: f for f in FAMILIES}}
+
+#: Where a component is stored in ``state.pkl`` when that differs from its attribute name: the loss keeps the
+#: key it was saved under before it was renamed, so the format (and :data:`CODE_VERSION`) is unchanged.
+_STATE_KEYS = {"loss": "objective_function"}
 
 
 # ---- Version 1 compatibility: delete this block and its call in _read_dir once every stored instance has been
@@ -86,7 +90,7 @@ def write_instance(path: str, *, process: TensioProcess, context: Graph, metadat
 
     state = {
         "meta": {"code_version": CODE_VERSION, "iidm_format": fmt, "network_file": network_file},
-        **{key: dict(getattr(process, key).__dict__) for key in COMPONENTS},
+        **{_STATE_KEYS.get(key, key): dict(getattr(process, key).__dict__) for key in COMPONENTS},
         "context": context,
     }
     with open(os.path.join(path, "state.pkl"), "wb") as f:
@@ -135,7 +139,7 @@ def _read_dir(path: str) -> tuple[TensioProcess, Graph, object]:
     network = pn.load(os.path.join(path, meta["network_file"]))
     # TODO: remove once pypowsybl reads a ratio tap changer without a regulated side again (1.17.0 per-unit regression).
     set_missing_regulated_sides(network)  # instances prepared before this step was part of the preparation
-    components = {key: _restore_component(cls, state[key]) for key, cls in COMPONENTS.items()}
+    components = {key: _restore_component(cls, state[_STATE_KEYS.get(key, key)]) for key, cls in COMPONENTS.items()}
     zones = components[ControllableSecondaryVoltageControlZones.key]
     if not hasattr(zones, "pilot_nominal_v"):  # instances saved before it was stored
         zones.pilot_nominal_v = zones.nominal_voltages(network)

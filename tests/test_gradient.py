@@ -20,14 +20,12 @@ import os
 
 import numpy as np
 import pytest
-import ray
 from energnn.graph import separate_graphs
 from omegaconf import DictConfig
 
 from tensio.problem import TensioProblem
-from tensio.process.gradient.adjoint import decision_gradient
-from tensio.process.simulation import TENSIO_DEFAULT_PARAMETERS, run_simulation
-from tensio.training.actor import TensioProblemRay
+from tensio.process.objective.gradient import decision_gradient
+from tensio.process.objective.simulation import TENSIO_DEFAULT_PARAMETERS, run_simulation
 from tensio.training.batch import TensioProblemBatch
 from tensio.training.sources import FileSource
 
@@ -42,7 +40,7 @@ _CFG = DictConfig({
     "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 1.0},
     "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 1.0},
     "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-    "objective_function": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    "loss": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
 })
 _REFERENCE = np.load(os.path.join(_TESTS_DIR, "data", "ieee118_gradient_reference.npz"))
 _FAMILIES = ("controllable_shunts", "controllable_lines", "controllable_secondary_voltage_control_zones")
@@ -74,15 +72,12 @@ def test_gradient_matches_reference(problem, tag):
     assert "retreat" not in info["compute_gradient"]
 
 
-def test_batch_gradient_matches_reference(problem):
+# Actors are separate processes: the driver's jax_enable_x64 does not reach them.
+@pytest.mark.parametrize("actor_pool", [{"JAX_ENABLE_X64": "1"}], indirect=True, ids=["x64"])
+def test_batch_gradient_matches_reference(problem, actor_pool):
     """Same gradient through the Ray actors, collation and padding the trainer uses."""
-    if not ray.is_initialized():
-        ray.init(ignore_reinit_error=True, num_cpus=3)
-    # Actors are separate processes: the driver's jax_enable_x64 does not reach them.
-    opts = {"runtime_env": {"env_vars": {"JAX_ENABLE_X64": "1"}}}
-    envs = [TensioProblemRay.options(**opts).remote() for _ in range(2)]
     paths = tuple(_PATHS[k] for k in ("network_path", "lines_path", "shunts_path", "secondary_voltage_control_path"))
-    batch = TensioProblemBatch.create(envs, [FileSource(*paths, _CFG)] * 2)
+    batch = TensioProblemBatch.create([FileSource(*paths, _CFG)] * 2, actor_pool)
     decision, _ = batch.get_zero_decision()
     gradient, _ = batch.get_gradient(decision=decision)
     for member in separate_graphs(gradient):
@@ -139,7 +134,7 @@ def test_gradient_matches_finite_difference(problem):
             for sign in (1, -1):
                 process.network.update_linear_shunt_compensator_sections(id=sid, b_per_section=b0 + sign * eps)
                 run_simulation(process.network)
-                scores.append(process.objective_function(network=process.network, precomputed_converged=True)[0])
+                scores.append(process.loss(network=process.network, precomputed_converged=True)[0])
             process.network.update_linear_shunt_compensator_sections(id=sid, b_per_section=b0)
             fd_b.append((scores[0] - scores[1]) / (2 * eps))
     finally:

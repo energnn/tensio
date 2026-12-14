@@ -6,7 +6,7 @@
 #
 """The batch's lever metrics, pinned: every ``levers/...`` key and value the trainer logs.
 
-A heterogeneous batch (the three IEEE-118 variants: different shunt and line counts, so padding is
+A heterogeneous batch (the two IEEE-118 variants: different shunt and line counts, so padding is
 exercised) at a fixed decision that switches some levers on and off and moves the secondary voltage control targets. Lever
 metrics depend only on the decision and the family parameters, not on the load flow, so the reference
 (``data/lever_metrics_reference.json``) is deterministic. It pins the per-member feature statistics, the
@@ -22,9 +22,7 @@ import os
 
 import numpy as np
 import pytest
-import ray
 
-from tensio.training.actor import TensioProblemRay
 from tensio.training.batch import TensioProblemBatch
 from tensio.training.sources import FileSource
 
@@ -33,15 +31,8 @@ _UPDATE = os.environ.get("UPDATE_LEVER_METRICS_REFERENCE") == "1"
 
 
 @pytest.fixture(scope="module")
-def batch(ieee118_variant_data):
-    if not ray.is_initialized():
-        ray.init(ignore_reinit_error=True, num_cpus=len(ieee118_variant_data) + 1)
-    envs = [TensioProblemRay.remote() for _ in ieee118_variant_data]
-    try:
-        yield TensioProblemBatch.create(envs, [FileSource(*data) for data in ieee118_variant_data])
-    finally:
-        for env in envs:
-            ray.kill(env)
+def batch(actor_pool, ieee118_variant_data):
+    return TensioProblemBatch.create([FileSource(*data) for data in ieee118_variant_data], actor_pool)
 
 
 def _decision(batch):

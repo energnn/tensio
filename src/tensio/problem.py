@@ -12,6 +12,7 @@ from omegaconf import DictConfig
 from .graphs import TensioGraphs, build_zero_decision
 from .problem_io import CODE_VERSION, COMPONENTS, read_instance, write_instance
 from .process import TensioProcess
+from .process.objective.loss import LOSS_KEY, loss_section
 from .training.lever_metrics import member_lever_metrics
 
 
@@ -98,7 +99,7 @@ class TensioProblem(TensioGraphs, Problem):
         :param shunts_path: Path to the shunt compensator CSV configuration file.
         :param cfg: Hydra / OmegaConf configuration with cost-function parameters.
         :param reduce_border_hops: If set, reduce the raw network around the border of the monitored
-            countries (``cfg.objective_function.countries``, required then): keep their voltage levels +
+            countries (``cfg.loss.countries``, required then): keep their voltage levels +
             foreign ones within this many hops, BEFORE preparation. Applied at build
             time only — a serialised instance already carries the reduced network, so the load path never
             re-applies it.
@@ -200,4 +201,4 @@ class TensioProblem(TensioGraphs, Problem):
                     setattr(target, key, value)
 
         for key in COMPONENTS:  # the config keys are the process attribute names
-            _set_existing(getattr(self.process, key), run_cfg.get(key))
+            _set_existing(getattr(self.process, key), loss_section(run_cfg) if key == LOSS_KEY else run_cfg.get(key))

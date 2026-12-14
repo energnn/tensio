@@ -19,7 +19,7 @@ _CFG = DictConfig(
         "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 1.0},
         "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 1.0},
         "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-        "objective_function": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+        "loss": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
     }
 )
 
@@ -78,23 +78,23 @@ class TestBuildFromFiles:
         assert not process.controllable_secondary_voltage_control_zones.df.empty
 
     def test_lines_to_optimize_has_thermal_limits(self, process):
-        df = process.objective_function.lines_to_optimize
+        df = process.loss.lines_to_optimize
         assert isinstance(df, pd.DataFrame)
         assert {"permanent_limit_1", "permanent_limit_2"}.issubset(df.columns)
 
     def test_twt_to_optimize_has_thermal_limits(self, process):
-        df = process.objective_function.twt_to_optimize
+        df = process.loss.twt_to_optimize
         assert isinstance(df, pd.DataFrame)
         assert {"permanent_limit_1", "permanent_limit_2"}.issubset(df.columns)
 
     def test_bus_to_optimize_has_voltage_limits(self, process):
-        df = process.objective_function.bus_to_optimize
+        df = process.loss.bus_to_optimize
         assert isinstance(df, pd.DataFrame)
         assert {"high_voltage_limit", "low_voltage_limit"}.issubset(df.columns)
 
     def test_cfg_parameters_are_stored(self, process):
-        obj = process.objective_function
-        cfg = _CFG.objective_function
+        obj = process.loss
+        cfg = _CFG.loss
         assert obj.epsilon_i == pytest.approx(cfg.epsilon_i)
         assert obj.epsilon_v == pytest.approx(cfg.epsilon_v)
         assert obj.lambda_i == pytest.approx(cfg.lambda_i)

@@ -22,9 +22,9 @@ import pytest
 from omegaconf import DictConfig
 
 from tensio.problem import TensioProblem
-from tensio.process.gradient import adjoint
-from tensio.process.gradient.adjoint import decision_gradient, jit_cache_sizes
-from tensio.process.gradient.jit_padding import target_len
+from tensio.process.objective import gradient as adjoint
+from tensio.process.objective.gradient import decision_gradient, jit_cache_sizes
+from tensio.process.objective.jit_padding import target_len
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _NETWORK_PATH = os.path.join(_TESTS_DIR, "data", "networks", "ieee118.xiidm")
@@ -35,7 +35,7 @@ _CFG = DictConfig({
     "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 1.0},
     "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 1.0},
     "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-    "objective_function": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    "loss": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
 })
 
 
@@ -65,7 +65,7 @@ def test_target_len_prefers_dataset_max_and_never_truncates():
 def test_repeated_calls_do_not_recompile(problem, padded):
     process = problem.process
     if padded:
-        obj = process.objective_function
+        obj = process.loss
         process.jit_pad_shapes = {
             "n_bus": len(obj.bus_to_optimize) + 37,
             "n_branch": len(obj.lines_to_optimize) + len(obj.twt_to_optimize) + 53,
@@ -85,7 +85,7 @@ def test_repeated_calls_do_not_recompile(problem, padded):
 def test_scalar_types_do_not_recompile(problem):
     """A config scalar given as int / np.float64 instead of float keys no new executable."""
     process = problem.process
-    shunts, obj = process.controllable_shunts, process.objective_function
+    shunts, obj = process.controllable_shunts, process.loss
     saved = (shunts.beta, obj.lambda_v)
     try:
         decision_gradient(process, _random_decision(problem, 0))

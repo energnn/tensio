@@ -6,21 +6,18 @@
 #
 import time
 
-import numpy as np
 import pandas as pd
 import pypowsybl.network as pn
 from energnn.graph import Graph
 from omegaconf import DictConfig
 
-from tensio.preparation import prepare_network
-
 from ..conversion import TENSIO_INPUT_CONVERTER
-from .gradient.adjoint import decision_gradient
-from .gradient.retreat import retreat_gradient
-from .levers import ControllableLines, ControllableSecondaryVoltageControlZones, ControllableShunts
-from .objective.function import SCORE_TERMS, ObjectiveFunction
-from .objective.violations import count_violations
-from .simulation import run_simulation
+from .objective.gradient import decision_gradient, retreat_gradient
+from .objective.levers import ControllableLines, ControllableSecondaryVoltageControlZones, ControllableShunts
+from .objective.levers.preparation import prepare_network
+from .objective.loss import Loss, loss_section
+from .objective.metrics import count_violations
+from .objective.score import decision_score, ensure_solved, inject_decision
 
 
 class TensioProcess:
@@ -35,7 +32,7 @@ class TensioProcess:
     * **gradient computation** – the gradient of the objective with respect to
       the decision deltas: JAX autodiff of the loss, one fused ``run_adjoint``
       for the AC power flow, JAX autodiff of each family's relaxation
-      (:func:`~tensio.process.gradient.adjoint.decision_gradient`).
+      (:func:`~tensio.process.objective.gradient.decision_gradient`).
 
     A decision is a :class:`~energnn.graph.Graph` with one hyper-edge set per lever family (its ``key``,
     see :mod:`tensio.process`), ``feature_array`` of shape ``(n_levers, 1)``. A zero decision
@@ -45,13 +42,13 @@ class TensioProcess:
     def __init__(
         self,
         network: pn.Network,
-        objective_function: ObjectiveFunction,
+        loss: Loss,
         controllable_shunts: ControllableShunts,
         controllable_lines: ControllableLines,
         controllable_secondary_voltage_control_zones: ControllableSecondaryVoltageControlZones,
     ):
         self.network = network
-        self.objective_function = objective_function
+        self.loss = loss
         self.controllable_shunts = controllable_shunts
         self.controllable_lines = controllable_lines
         self.controllable_secondary_voltage_control_zones = controllable_secondary_voltage_control_zones
@@ -60,7 +57,7 @@ class TensioProcess:
         # returns when the load flow at a decision diverges or raises: ONE code path for run_descent, the
         # batch actors and the trainer.
         self.retreat_scale: float = 0.01
-        # Dataset-wide padding targets for the gradient's jits (gradient.adjoint.decision_gradient), set by the
+        # Dataset-wide padding targets for the gradient's jits (objective.gradient.decision_gradient), set by the
         # training loader from the dataset max shapes so the jitted loss/relaxation compile ONCE for the
         # whole run instead of once per network size. None -> per-call bucketing (single-problem callers).
         self.jit_pad_shapes: dict | None = None
@@ -85,11 +82,11 @@ class TensioProcess:
             secondary_voltage_control_path: CSV (semicolon-separated) listing the secondary voltage control zones.
             cfg:          Hydra / OmegaConf config with sub-configs for each component
                           (``controllable_shunts``, ``controllable_lines``,
-                          ``controllable_secondary_voltage_control_zones``, ``objective_function``).
+                          ``controllable_secondary_voltage_control_zones``, ``loss``).
             reduce_border_hops: If set, reduce the raw network around the border of the monitored
-                          countries (``cfg.objective_function.countries``, which must then be set) to keep
+                          countries (``cfg.loss.countries``, which must then be set) to keep
                           only their voltage levels + foreign ones within this many hops, *before*
-                          preparation (see :func:`tensio.preparation._reduction.reduce_to_border`). ``None``
+                          preparation (see :func:`tensio.reduction.reduce_to_border`). ``None``
                           = no reduction.
 
         Returns:
@@ -100,11 +97,11 @@ class TensioProcess:
         # 1b. Optional border reduction on the raw network, before preparation so everything
         # downstream (preparation, objective, controllables) sees the smaller network.
         if reduce_border_hops is not None:
-            from tensio.preparation._reduction import reduce_to_border
+            from tensio.reduction import reduce_to_border
             # The home area of the reduction IS the monitored area: one config key, so they cannot disagree.
-            home_countries = cfg.objective_function.get("countries")
+            home_countries = loss_section(cfg).get("countries")
             if not home_countries:
-                raise ValueError("reduce_border_hops is set but objective_function.countries is not: the border "
+                raise ValueError("reduce_border_hops is set but loss.countries is not: the border "
                                  "reduction needs the home countries to keep (e.g. countries: [FR])")
             reduce_to_border(network, home_countries=home_countries, n_hops=reduce_border_hops)
         lines_df = pd.read_csv(lines_path, sep=";")
@@ -124,7 +121,7 @@ class TensioProcess:
             controllable_secondary_voltage_control_zones=ControllableSecondaryVoltageControlZones.build(
                 network=network, secondary_voltage_control_df=zones_df,
                 cfg=cfg.controllable_secondary_voltage_control_zones),
-            objective_function=ObjectiveFunction.build(network=network, cfg=cfg.objective_function),
+            loss=Loss.build(network=network, cfg=loss_section(cfg)),
         )
 
     def extract_context(self) -> Graph:
@@ -143,62 +140,13 @@ class TensioProcess:
             self.network.per_unit = False
 
     def get_score(self, *, decision: Graph, get_info: bool = False, report_node=None) -> tuple[float, dict]:
-        """Inject *decision* and evaluate the objective.
-
-        When ``get_info=True``, an extra AC load-flow is run on the pre-decision
-        state so that delta metrics can be computed (cost of one additional
-        simulation per call).
-
-        Args:
-            decision: Decision to evaluate.
-            get_info: If True, populate ``infos["compute_score"]`` with per-term
-                      breakdown, monitoring metrics, and delta keys comparing the
-                      post-decision state against the pre-decision baseline.
-
-        Returns:
-            ``(score, infos)`` where ``infos["compute_score"]`` is a dict
-            containing (when ``get_info=True``):
-
-            * ``score``, ``line_overflow_score``, ``twt_overflow_score``,
-              ``bus_voltage_score``, ``line_joule_score``, ``twt_joule_score``
-            * ``delta_<key>`` for each of the above
-            * ``other``: raw physical monitoring metrics
-              (``n_line_violations``, ``max_line_overflow_pu``,
-              ``n_twt_violations``, ``max_twt_overflow_pu``,
-              ``n_bus_v_high``, ``n_bus_v_low``,
-              ``max_v_overrange_kv``, ``max_v_underrange_kv``,
-              ``total_losses_mw``)
-            * ``delta_<key>`` for each monitoring metric
-
-            A decision whose injection or load flow raises scores NaN with ``converged: False`` and the
-            ``error`` instead of raising, so a metrics step of the training gradient survives to its retreat.
-        """
-        infos = {}
-        if get_info:
-            _, baseline_info = self.objective_function(network=self.network, get_info=True, report_node=report_node)
-        # Inject + one load flow (or reuse an existing solve at this decision), then evaluate the objective
-        # on that already-solved network — precomputed_converged skips the objective's own load flow.
-        try:
-            converged = self._ensure_solved(decision, report_node=report_node)
-        except Exception as exc:  # noqa: BLE001 - any failure at this decision scores NaN, never crashes the step
-            return float("nan"), {"compute_score": {"converged": False, "error": f"{type(exc).__name__}: {exc}"}}
-        score, compute_info = self.objective_function(
-            network=self.network, get_info=get_info, precomputed_converged=converged, report_node=report_node
-        )
-        compute_info["n_lf_iterations"] = self._solved_n_lf_iterations
-        infos["compute_score"] = compute_info
-        if get_info:
-            for key in ("score", *SCORE_TERMS):
-                compute_info[f"delta_{key}"] = compute_info[key] - baseline_info[key]
-            for key, val in compute_info.get("other", {}).items():
-                if key in baseline_info.get("other", {}):
-                    compute_info[f"delta_{key}"] = val - baseline_info["other"][key]
-        return score, infos
+        """Inject *decision* and evaluate the objective (:func:`~tensio.process.objective.score.decision_score`)."""
+        return decision_score(self, decision, get_info=get_info, report_node=report_node)
 
     def count_violations(self) -> int:
         """Total monitored violations on the current (already-solved) network state — no extra load
         flow. Call after :meth:`get_score` to report remaining violations per descent step."""
-        return count_violations(self.objective_function, self.network)
+        return count_violations(self.loss, self.network)
 
     def lever_metric_values(self, decision: Graph) -> dict:
         """Physical lever values for the batch metrics, keyed by decision key (each family's ``metric_values``)."""
@@ -207,7 +155,7 @@ class TensioProcess:
     def get_gradient(self, decision: Graph) -> tuple[Graph, dict]:
         """The gradient of the objective with respect to *decision*, shaped like *decision*.
 
-        :func:`~tensio.process.gradient.adjoint.decision_gradient` raises when the load flow at *decision*
+        :func:`~tensio.process.objective.gradient.decision_gradient` raises when the load flow at *decision*
         diverges; that becomes the retreat toward the zero decision, ``retreat_scale·decision``, and
         ``info["compute_gradient"]["retreat"]`` — the one divergence path the descent and the trainer
         share.
@@ -222,34 +170,7 @@ class TensioProcess:
         return gradient, {"compute_gradient": {"timings": {"gradient": time.perf_counter() - t0}}}
 
     def _inject_decision(self, decision: Graph) -> None:
-        # The network's lever state is about to change: any previously-solved operating point is stale, even
-        # if an injection below raises halfway.
-        self._solved_key = None
-        self._solved_n_lf_iterations = float("nan")
-        for f in self.families:
-            f.inject_decision(decision.hyper_edge_sets[f.key], self.network)
-
-    @staticmethod
-    def _decision_key(decision: Graph) -> tuple:
-        """A cheap, value-based fingerprint of a decision's lever settings — used to detect when the
-        network is already injected + solved at this exact decision (so the second of get_score /
-        get_gradient at the same decision can reuse the first's load flow)."""
-        return tuple(
-            (name, np.asarray(decision.hyper_edge_sets[name].feature_array).tobytes())
-            for name in sorted(decision.hyper_edge_sets)
-        )
+        inject_decision(self, decision)
 
     def _ensure_solved(self, decision: Graph, report_node=None) -> bool:
-        """Inject *decision* and run one AC load flow, UNLESS the network is already injected and solved
-        (converged) at this exact decision — in which case reuse that operating point. This is what makes
-        the descent's get_score and get_gradient at the same decision share a single load flow instead of
-        each running its own. Returns whether the (new or reused) operating point converged.
-        """
-        key = self._decision_key(decision)
-        if self._solved_key != key:
-            self._inject_decision(decision)  # resets self._solved_key to None
-            lf_metrics = {}
-            self._solved_converged = run_simulation(self.network, report_node=report_node, metrics_out=lf_metrics)
-            self._solved_n_lf_iterations = float(lf_metrics.get("n_lf_iterations", np.nan))
-            self._solved_key = key
-        return self._solved_converged
+        return ensure_solved(self, decision, report_node=report_node)

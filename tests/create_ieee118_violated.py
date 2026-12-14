@@ -19,8 +19,8 @@ so the bus is in violation at the base point yet clearable by gradient descent.
 import pandas as pd
 import pypowsybl.network as pn
 
-from tensio.preparation import SHUNTS_ID_COLUMN
-from tensio.process.simulation import run_simulation
+from tensio.process.objective.levers.preparation import SHUNTS_ID_COLUMN
+from tensio.process.objective.simulation import run_simulation
 
 SRC = "tests/data/networks/ieee118.xiidm"
 OUT = "tests/data/networks/ieee118_violated.xiidm"

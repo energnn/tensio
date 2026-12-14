@@ -26,15 +26,13 @@ import numpy as np
 import pandas as pd
 import pypowsybl.network as pn
 import pytest
-import ray
 from energnn.graph import max_shape
 from flax import nnx
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
-from tensio.preparation import SHUNTS_ID_COLUMN
 from tensio.problem import TensioProblem
-from tensio.training.actor import TensioProblemRay
+from tensio.process.objective.levers.preparation import SHUNTS_ID_COLUMN
 from tensio.training.batch import TensioProblemBatch
 from tensio.training.collation import normalize_shape
 from tensio.training.sources import SavedSource
@@ -112,8 +110,8 @@ def _param_vector(model) -> np.ndarray:
     return np.concatenate([np.asarray(leaf).ravel() for leaf in leaves])
 
 
-def _build_batch(envs, pb_list, tmp_path, run_cfg):
-    """Serialise *pb_list*, build a collated batch over *envs*, and re-apply *run_cfg* to each actor
+def _build_batch(actor_pool, pb_list, tmp_path, run_cfg):
+    """Serialise *pb_list*, build a collated batch of them on *actor_pool*, and re-apply *run_cfg* to each actor
     (mirrors TensioProblemLoader: build-time cfg + train-time apply_run_config)."""
     paths = []
     for i, pb in enumerate(pb_list):
@@ -125,7 +123,7 @@ def _build_batch(envs, pb_list, tmp_path, run_cfg):
         max_shape([pb.get_zero_decision()[0].true_shape for pb in pb_list])
     )
     batch = TensioProblemBatch.create(
-        envs, [SavedSource(p) for p in paths],
+        [SavedSource(p) for p in paths], actor_pool,
         context_max_shape=context_max_shape, zero_decision_max_shape=decision_max_shape,
     )
     batch.apply_run_config(run_cfg)
@@ -133,7 +131,7 @@ def _build_batch(envs, pb_list, tmp_path, run_cfg):
 
 
 @pytest.mark.timeout(600)
-def test_training_runs_end_to_end(tmp_path):
+def test_training_runs_end_to_end(tmp_path, actor_pool):
     """Machinery: the training loop runs, scores finitely on a heterogeneous [118, 300] batch, and the
     gradient moves the model (forward -> physics-VJP backward -> optax update flowed end to end). Eval off."""
     cfg = _train_cfg()
@@ -156,33 +154,28 @@ def test_training_runs_end_to_end(tmp_path):
 
     trainer = instantiate(cfg.trainer)
 
-    ray.init(num_cpus=2, log_to_driver=False, ignore_reinit_error=True)
-    try:
-        envs = [TensioProblemRay.remote() for _ in range(2)]
-        batch = _build_batch(envs, [pb_118, pb_300], tmp_path, run_cfg)
-        loader = [batch]
-        context = batch.get_context()[0]
+    batch = _build_batch(actor_pool, [pb_118, pb_300], tmp_path, run_cfg)
+    loader = [batch]
+    context = batch.get_context()[0]
 
-        def eager_scores() -> np.ndarray:
-            decision, _ = trainer.model.forward_batch(graph=context)
-            scores, _ = batch.get_score(decision=decision)
-            return np.asarray(scores)
+    def eager_scores() -> np.ndarray:
+        decision, _ = trainer.model.forward_batch(graph=context)
+        scores, _ = batch.get_score(decision=decision)
+        return np.asarray(scores)
 
-        scores_before = eager_scores()
-        params_before = _param_vector(trainer.model)
+    scores_before = eager_scores()
+    params_before = _param_vector(trainer.model)
 
-        # Eval off here — this test scopes to "does the training machinery run"; the eval-on path is
-        # covered by test_eval_on_heterogeneous_batch and test_eval_on_violated_ieee300 below.
-        trainer.train(
-            train_loader=loader, val_loader=None, checkpoint_manager=None, n_epochs=2,
-            tracker=None, log_period=None, eval_period=None, eval_before_training=False,
-            eval_after_epoch=False, progress_bar=False, optim_mode="minimize",
-        )
+    # Eval off here — this test scopes to "does the training machinery run"; the eval-on path is
+    # covered by test_eval_on_heterogeneous_batch and test_eval_on_violated_ieee300 below.
+    trainer.train(
+        train_loader=loader, val_loader=None, checkpoint_manager=None, n_epochs=2,
+        tracker=None, log_period=None, eval_period=None, eval_before_training=False,
+        eval_after_epoch=False, progress_bar=False, optim_mode="minimize",
+    )
 
-        params_after = _param_vector(trainer.model)
-        scores_after = eager_scores()
-    finally:
-        ray.shutdown()
+    params_after = _param_vector(trainer.model)
+    scores_after = eager_scores()
 
     assert scores_before.shape == (2,) and np.all(np.isfinite(scores_before)), scores_before
     assert np.all(np.isfinite(scores_after)), scores_after
@@ -191,7 +184,7 @@ def test_training_runs_end_to_end(tmp_path):
 
 
 @pytest.mark.timeout(600)
-def test_eval_on_heterogeneous_batch(tmp_path):
+def test_eval_on_heterogeneous_batch(tmp_path, actor_pool):
     """Regression guard: the REAL eval path (step_with_metrics=True through _jit_eval_forward + get_score) must run
     and score FINITELY on a heterogeneous (padded) [118, 300] batch.
 
@@ -221,19 +214,14 @@ def test_eval_on_heterogeneous_batch(tmp_path):
 
     trainer = instantiate(cfg.trainer)
 
-    ray.init(num_cpus=2, log_to_driver=False, ignore_reinit_error=True)
-    try:
-        envs = [TensioProblemRay.remote() for _ in range(2)]
-        batch = _build_batch(envs, [pb_118, pb_300], tmp_path, run_cfg)
-        eval_score, _ = trainer.eval([batch])
-    finally:
-        ray.shutdown()
+    batch = _build_batch(actor_pool, [pb_118, pb_300], tmp_path, run_cfg)
+    eval_score, _ = trainer.eval([batch])
 
     assert np.isfinite(eval_score), eval_score
 
 
 @pytest.mark.timeout(600)
-def test_eval_on_violated_ieee300(tmp_path):
+def test_eval_on_violated_ieee300(tmp_path, actor_pool):
     """Eval-on training against a shunt-solvable violated IEEE-300, with the real config.
 
     Now that get_graph_statistics is side-effect-free we can force eval INSIDE the loop (eval_before_training +
@@ -259,29 +247,24 @@ def test_eval_on_violated_ieee300(tmp_path):
 
     trainer = instantiate(cfg.trainer)
 
-    ray.init(num_cpus=1, log_to_driver=False, ignore_reinit_error=True)
-    try:
-        envs = [TensioProblemRay.remote()]
-        batch = _build_batch(envs, [pb], tmp_path, run_cfg)
-        loader = [batch]
+    batch = _build_batch(actor_pool, [pb], tmp_path, run_cfg)
+    loader = [batch]
 
-        # Solvability precondition: the base case must have monitored undervoltage, else nothing to fix.
-        zero, _ = batch.get_zero_decision()
-        base_score, base_info = batch.get_score(decision=zero, step_with_metrics=True)
-        n_low = base_info.get("compute_score/other/n_bus_v_low", [0])
-        n_low = int(np.nan_to_num(np.asarray(n_low, dtype=float)).sum())
+    # Solvability precondition: the base case must have monitored undervoltage, else nothing to fix.
+    zero, _ = batch.get_zero_decision()
+    base_score, base_info = batch.get_score(decision=zero, step_with_metrics=True)
+    n_low = base_info.get("compute_score/other/n_bus_v_low", [0])
+    n_low = int(np.nan_to_num(np.asarray(n_low, dtype=float)).sum())
 
-        eval_before, _ = trainer.eval([batch])
-        params_before = _param_vector(trainer.model)
-        trainer.train(
-            train_loader=loader, val_loader=loader, checkpoint_manager=None, n_epochs=2,
-            tracker=None, log_period=None, eval_period=1, eval_before_training=True,
-            eval_after_epoch=True, progress_bar=False, optim_mode="minimize",
-        )
-        params_after = _param_vector(trainer.model)
-        eval_after, _ = trainer.eval([batch])
-    finally:
-        ray.shutdown()
+    eval_before, _ = trainer.eval([batch])
+    params_before = _param_vector(trainer.model)
+    trainer.train(
+        train_loader=loader, val_loader=loader, checkpoint_manager=None, n_epochs=2,
+        tracker=None, log_period=None, eval_period=1, eval_before_training=True,
+        eval_after_epoch=True, progress_bar=False, optim_mode="minimize",
+    )
+    params_after = _param_vector(trainer.model)
+    eval_after, _ = trainer.eval([batch])
 
     print(f"\nviolated ieee300: {n_caps} caps deactivated, base n_bus_v_low={n_low}, "
           f"base_score={base_score[0]:.5f} | eval {eval_before:.5f} -> {eval_after:.5f} "

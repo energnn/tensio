@@ -4,11 +4,11 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-"""The process: the network, the objective and the three lever families a decision acts on
-(:mod:`tensio.process.levers`)."""
-from .levers import FAMILIES, ControllableLines, ControllableSecondaryVoltageControlZones, ControllableShunts
-from .objective.function import ObjectiveFunction
+"""The process: the network and its objective (:mod:`tensio.process.objective`: levers, simulation, loss,
+their score and its gradient)."""
+from .objective.levers import FAMILIES, ControllableLines, ControllableSecondaryVoltageControlZones, ControllableShunts
+from .objective.loss import Loss
 from .process import TensioProcess
 
-__all__ = ["TensioProcess", "ControllableShunts", "ControllableLines", "ControllableSecondaryVoltageControlZones", "ObjectiveFunction",
+__all__ = ["TensioProcess", "ControllableShunts", "ControllableLines", "ControllableSecondaryVoltageControlZones", "Loss",
            "FAMILIES"]
