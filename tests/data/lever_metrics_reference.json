@@ -1,5 +1,269 @@
 {
  "get_gradient": {
+  "levers/controllable_generators/delta_v/10th": [
+   -4.98240097045898,
+   -5.50228595352173
+  ],
+  "levers/controllable_generators/delta_v/25th": [
+   -1.9299561917781887,
+   -3.084484434127816
+  ],
+  "levers/controllable_generators/delta_v/50th": [
+   1.9511737167835008,
+   0.4524179667234307
+  ],
+  "levers/controllable_generators/delta_v/75th": [
+   5.519109349250783,
+   3.1333216738700855
+  ],
+  "levers/controllable_generators/delta_v/90th": [
+   7.407211486816415,
+   4.71207264232635
+  ],
+  "levers/controllable_generators/delta_v/mae": [
+   4.119076600235474,
+   3.8404103947794734
+  ],
+  "levers/controllable_generators/delta_v/max": [
+   8.28990540504455,
+   6.992904710769665
+  ],
+  "levers/controllable_generators/delta_v/mean": [
+   1.5996383182171618,
+   -0.4796499944287659
+  ],
+  "levers/controllable_generators/delta_v/min": [
+   -9.12253060340882,
+   -14.767109513282776
+  ],
+  "levers/controllable_generators/delta_v/rmse": [
+   4.799002702342208,
+   4.939730891517014
+  ],
+  "levers/controllable_generators/delta_v/std": [
+   4.5245534794031546,
+   4.916388630229709
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/10th": [
+   -5.02344835567474,
+   -4.5945701451301595
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/25th": [
+   -2.179336591959,
+   -2.55609242856503
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/50th": [
+   1.5576801359653416,
+   0.7516666451096512
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/75th": [
+   5.492701900005329,
+   3.3187246763706213
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/90th": [
+   7.226761301994313,
+   4.876230564594264
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/mae": [
+   4.0651471265195855,
+   3.232781100779775
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/max": [
+   8.28990540504455,
+   6.992904710769665
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/mean": [
+   1.3567509733499001,
+   0.3800363295972364
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/min": [
+   -9.12253060340882,
+   -9.315584335327145
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/rmse": [
+   4.7457020612305625,
+   3.8006824449147825
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/std": [
+   4.547627386921901,
+   3.781634492553408
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/10th": [
+   130.11246402540206,
+   129.66744880256653
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/25th": [
+   132.3700013422966,
+   132.72653304451705
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/50th": [
+   138.53445666432378,
+   137.3009940263629
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/75th": [
+   142.56488449573516,
+   140.41141744208338
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/90th": [
+   146.90306718492505,
+   146.17465371751788
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/mae": [
+   138.3119759733499,
+   137.33526132959724
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/max": [
+   162.3445096898079,
+   154.09941566467285
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/mean": [
+   138.3119759733499,
+   137.33526132959724
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/min": [
+   126.37356086826325,
+   126.90316917800904
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/rmse": [
+   138.49962976556418,
+   137.46856763611393
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/std": [
+   7.2072704643181895,
+   6.052527030593287
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/10th": [
+   2.4507568144798144,
+   -14.714834532737735
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/25th": [
+   3.2001314610242844,
+   -14.636422061920172
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/50th": [
+   4.449089205265068,
+   -14.505734610557568
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/75th": [
+   6.281617516279226,
+   -10.529646715521807
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/90th": [
+   7.381134502887721,
+   -8.14399397850035
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/mae": [
+   4.838136249780651,
+   11.942134314775464
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/max": [
+   8.114145827293385,
+   -6.553558820486046
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/mean": [
+   4.838136249780651,
+   -11.942134314775464
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/min": [
+   1.9511737167835008,
+   -14.767109513282776
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/rmse": [
+   5.460184250128547,
+   12.535722199415886
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/std": [
+   2.531017517503635,
+   3.8117921072365233
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/10th": [
+   353.77950610756875,
+   335.27199040889735
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/25th": [
+   357.68763146102424,
+   339.8510779380798
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/50th": [
+   364.2011737167835,
+   347.4828904867172
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/75th": [
+   367.2826597720384,
+   351.5896658331156
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/90th": [
+   369.13155140519143,
+   354.05373104095463
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/mae": [
+   361.9131362497806,
+   345.13286568522454
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/max": [
+   370.3641458272934,
+   355.69644117951395
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/mean": [
+   361.9131362497806,
+   345.13286568522454
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/min": [
+   351.17408920526503,
+   332.2192653894424
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/rmse": [
+   362.00153608339417,
+   345.2699223046012
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/std": [
+   7.999621027564168,
+   9.727500816249554
+  ],
+  "levers/controllable_generators/setpoint_v/10th": [
+   130.32834848213196,
+   129.97437161750793
+  ],
+  "levers/controllable_generators/setpoint_v/25th": [
+   132.77691269016265,
+   133.6070175640583
+  ],
+  "levers/controllable_generators/setpoint_v/50th": [
+   138.91912683105468,
+   137.76705327415468
+  ],
+  "levers/controllable_generators/setpoint_v/75th": [
+   143.60455700683593,
+   141.70782917010786
+  ],
+  "levers/controllable_generators/setpoint_v/90th": [
+   149.9338627510071,
+   147.40414430236817
+  ],
+  "levers/controllable_generators/setpoint_v/mae": [
+   153.91205692286832,
+   151.8327686102224
+  ],
+  "levers/controllable_generators/setpoint_v/max": [
+   370.3641458272934,
+   355.69644117951395
+  ],
+  "levers/controllable_generators/setpoint_v/mean": [
+   153.91205692286832,
+   151.8327686102224
+  ],
+  "levers/controllable_generators/setpoint_v/min": [
+   126.37356086826325,
+   126.90316917800904
+  ],
+  "levers/controllable_generators/setpoint_v/rmse": [
+   164.27580567435015,
+   160.92308152926984
+  ],
+  "levers/controllable_generators/setpoint_v/std": [
+   57.424899335815994,
+   53.320245170391836
+  ],
   "levers/controllable_lines/active_ratio/10th": 0.3,
   "levers/controllable_lines/active_ratio/25th": 0.375,
   "levers/controllable_lines/active_ratio/50th": 0.5,
@@ -402,32 +666,32 @@
    1.8297677412629128
   ],
   "levers/controllable_shunts/logit/90th": [
-   3.6572478294372566,
-   4.224725151062011
+   2.9842535972595217,
+   3.0
   ],
   "levers/controllable_shunts/logit/mae": [
-   2.223757221721686,
-   2.003383883833885
+   1.783116038602132,
+   1.6806908220052719
   ],
   "levers/controllable_shunts/logit/max": [
-   4.9120001792907715,
-   5.099390506744385
+   3.0,
+   3.0
   ],
   "levers/controllable_shunts/logit/mean": [
-   0.37072742042633205,
-   0.4908046811819077
+   0.3877927620823567,
+   0.16811161935329438
   ],
   "levers/controllable_shunts/logit/min": [
-   -5.97509241104126,
+   -3.0,
    -2.7377328872680664
   ],
   "levers/controllable_shunts/logit/rmse": [
-   2.7961200310673733,
-   2.557019793127875
+   2.0391007201611338,
+   2.0085599645471475
   ],
   "levers/controllable_shunts/logit/std": [
-   2.7714343592948847,
-   2.509474245211065
+   2.001886240683569,
+   2.0015123318680925
   ],
   "levers/controllable_shunts/n_activated/10th": 0.0,
   "levers/controllable_shunts/n_activated/25th": 0.0,
@@ -486,6 +750,270 @@
   "levers/controllable_shunts/n_deactivated/std": 1.0
  },
  "get_score": {
+  "levers/controllable_generators/delta_v/10th": [
+   -4.98240097045898,
+   -5.50228595352173
+  ],
+  "levers/controllable_generators/delta_v/25th": [
+   -1.9299561917781887,
+   -3.084484434127816
+  ],
+  "levers/controllable_generators/delta_v/50th": [
+   1.9511737167835008,
+   0.4524179667234307
+  ],
+  "levers/controllable_generators/delta_v/75th": [
+   5.519109349250783,
+   3.1333216738700855
+  ],
+  "levers/controllable_generators/delta_v/90th": [
+   7.407211486816415,
+   4.71207264232635
+  ],
+  "levers/controllable_generators/delta_v/mae": [
+   4.119076600235474,
+   3.8404103947794734
+  ],
+  "levers/controllable_generators/delta_v/max": [
+   8.28990540504455,
+   6.992904710769665
+  ],
+  "levers/controllable_generators/delta_v/mean": [
+   1.5996383182171618,
+   -0.4796499944287659
+  ],
+  "levers/controllable_generators/delta_v/min": [
+   -9.12253060340882,
+   -14.767109513282776
+  ],
+  "levers/controllable_generators/delta_v/rmse": [
+   4.799002702342208,
+   4.939730891517014
+  ],
+  "levers/controllable_generators/delta_v/std": [
+   4.5245534794031546,
+   4.916388630229709
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/10th": [
+   -5.02344835567474,
+   -4.5945701451301595
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/25th": [
+   -2.179336591959,
+   -2.55609242856503
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/50th": [
+   1.5576801359653416,
+   0.7516666451096512
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/75th": [
+   5.492701900005329,
+   3.3187246763706213
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/90th": [
+   7.226761301994313,
+   4.876230564594264
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/mae": [
+   4.0651471265195855,
+   3.232781100779775
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/max": [
+   8.28990540504455,
+   6.992904710769665
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/mean": [
+   1.3567509733499001,
+   0.3800363295972364
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/min": [
+   -9.12253060340882,
+   -9.315584335327145
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/rmse": [
+   4.7457020612305625,
+   3.8006824449147825
+  ],
+  "levers/controllable_generators/nominal_v_138kv/delta_v/std": [
+   4.547627386921901,
+   3.781634492553408
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/10th": [
+   130.11246402540206,
+   129.66744880256653
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/25th": [
+   132.3700013422966,
+   132.72653304451705
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/50th": [
+   138.53445666432378,
+   137.3009940263629
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/75th": [
+   142.56488449573516,
+   140.41141744208338
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/90th": [
+   146.90306718492505,
+   146.17465371751788
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/mae": [
+   138.3119759733499,
+   137.33526132959724
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/max": [
+   162.3445096898079,
+   154.09941566467285
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/mean": [
+   138.3119759733499,
+   137.33526132959724
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/min": [
+   126.37356086826325,
+   126.90316917800904
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/rmse": [
+   138.49962976556418,
+   137.46856763611393
+  ],
+  "levers/controllable_generators/nominal_v_138kv/setpoint_v/std": [
+   7.2072704643181895,
+   6.052527030593287
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/10th": [
+   2.4507568144798144,
+   -14.714834532737735
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/25th": [
+   3.2001314610242844,
+   -14.636422061920172
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/50th": [
+   4.449089205265068,
+   -14.505734610557568
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/75th": [
+   6.281617516279226,
+   -10.529646715521807
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/90th": [
+   7.381134502887721,
+   -8.14399397850035
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/mae": [
+   4.838136249780651,
+   11.942134314775464
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/max": [
+   8.114145827293385,
+   -6.553558820486046
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/mean": [
+   4.838136249780651,
+   -11.942134314775464
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/min": [
+   1.9511737167835008,
+   -14.767109513282776
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/rmse": [
+   5.460184250128547,
+   12.535722199415886
+  ],
+  "levers/controllable_generators/nominal_v_345kv/delta_v/std": [
+   2.531017517503635,
+   3.8117921072365233
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/10th": [
+   353.77950610756875,
+   335.27199040889735
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/25th": [
+   357.68763146102424,
+   339.8510779380798
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/50th": [
+   364.2011737167835,
+   347.4828904867172
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/75th": [
+   367.2826597720384,
+   351.5896658331156
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/90th": [
+   369.13155140519143,
+   354.05373104095463
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/mae": [
+   361.9131362497806,
+   345.13286568522454
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/max": [
+   370.3641458272934,
+   355.69644117951395
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/mean": [
+   361.9131362497806,
+   345.13286568522454
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/min": [
+   351.17408920526503,
+   332.2192653894424
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/rmse": [
+   362.00153608339417,
+   345.2699223046012
+  ],
+  "levers/controllable_generators/nominal_v_345kv/setpoint_v/std": [
+   7.999621027564168,
+   9.727500816249554
+  ],
+  "levers/controllable_generators/setpoint_v/10th": [
+   130.32834848213196,
+   129.97437161750793
+  ],
+  "levers/controllable_generators/setpoint_v/25th": [
+   132.77691269016265,
+   133.6070175640583
+  ],
+  "levers/controllable_generators/setpoint_v/50th": [
+   138.91912683105468,
+   137.76705327415468
+  ],
+  "levers/controllable_generators/setpoint_v/75th": [
+   143.60455700683593,
+   141.70782917010786
+  ],
+  "levers/controllable_generators/setpoint_v/90th": [
+   149.9338627510071,
+   147.40414430236817
+  ],
+  "levers/controllable_generators/setpoint_v/mae": [
+   153.91205692286832,
+   151.8327686102224
+  ],
+  "levers/controllable_generators/setpoint_v/max": [
+   370.3641458272934,
+   355.69644117951395
+  ],
+  "levers/controllable_generators/setpoint_v/mean": [
+   153.91205692286832,
+   151.8327686102224
+  ],
+  "levers/controllable_generators/setpoint_v/min": [
+   126.37356086826325,
+   126.90316917800904
+  ],
+  "levers/controllable_generators/setpoint_v/rmse": [
+   164.27580567435015,
+   160.92308152926984
+  ],
+  "levers/controllable_generators/setpoint_v/std": [
+   57.424899335815994,
+   53.320245170391836
+  ],
   "levers/controllable_lines/active_ratio/10th": 0.3,
   "levers/controllable_lines/active_ratio/25th": 0.375,
   "levers/controllable_lines/active_ratio/50th": 0.5,
@@ -888,32 +1416,32 @@
    1.8297677412629128
   ],
   "levers/controllable_shunts/logit/90th": [
-   3.6572478294372566,
-   4.224725151062011
+   2.9842535972595217,
+   3.0
   ],
   "levers/controllable_shunts/logit/mae": [
-   2.223757221721686,
-   2.003383883833885
+   1.783116038602132,
+   1.6806908220052719
   ],
   "levers/controllable_shunts/logit/max": [
-   4.9120001792907715,
-   5.099390506744385
+   3.0,
+   3.0
   ],
   "levers/controllable_shunts/logit/mean": [
-   0.37072742042633205,
-   0.4908046811819077
+   0.3877927620823567,
+   0.16811161935329438
   ],
   "levers/controllable_shunts/logit/min": [
-   -5.97509241104126,
+   -3.0,
    -2.7377328872680664
   ],
   "levers/controllable_shunts/logit/rmse": [
-   2.7961200310673733,
-   2.557019793127875
+   2.0391007201611338,
+   2.0085599645471475
   ],
   "levers/controllable_shunts/logit/std": [
-   2.7714343592948847,
-   2.509474245211065
+   2.001886240683569,
+   2.0015123318680925
   ],
   "levers/controllable_shunts/n_activated/10th": 0.0,
   "levers/controllable_shunts/n_activated/25th": 0.0,
