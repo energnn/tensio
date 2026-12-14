@@ -5,14 +5,16 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 """Secondary voltage control zone lever family."""
+from collections.abc import Mapping
+
 import numpy as np
 import pandas as pd
 import pypowsybl.network as pn
 from energnn.graph import HyperEdgeSet
-from omegaconf import DictConfig
 from pypowsybl.sensitivity import SensitivityVariableType
 
 from .binary import decision_delta
+from .preparation import existing_zones
 
 
 class ControllableSecondaryVoltageControlZones:
@@ -38,10 +40,9 @@ class ControllableSecondaryVoltageControlZones:
 
     @classmethod
     def build(cls, network: pn.Network, secondary_voltage_control_df: pd.DataFrame,
-              cfg: DictConfig) -> "ControllableSecondaryVoltageControlZones":
+              cfg: Mapping) -> "ControllableSecondaryVoltageControlZones":
         """Build from a network and the zones CSV index (which zones to control)."""
-        extension = network.get_extensions("secondaryVoltageControl", "zones")
-        zones = cls(df=extension.loc[secondary_voltage_control_df.index.to_list()], **cfg)
+        zones = cls(df=existing_zones(network).loc[secondary_voltage_control_df.index.to_list()], **cfg)
         zones.pilot_nominal_v = zones.nominal_voltages(network)
         return zones
 
@@ -72,6 +73,8 @@ class ControllableSecondaryVoltageControlZones:
         return decision_delta(decision) * self.delta_svc_zones_factor
 
     def inject_decision(self, decision: HyperEdgeSet, network: pn.Network) -> None:
+        if self.df.empty:  # nothing to set, and the network may carry no secondary voltage control at all
+            return
         df = pd.DataFrame({"target_v": self.target_v(decision)}, index=pd.Index(self.df.index, name="name"))
         network.update_extensions("secondaryVoltageControl", df, "zones")
 
@@ -82,4 +85,4 @@ class ControllableSecondaryVoltageControlZones:
 
     def relaxation(self, network: pn.Network) -> dict:
         return dict(binary=False, z0=self.baseline_target_v(), factor=self.delta_svc_zones_factor,
-                    scale=None, alpha=0.0, beta=self.beta)
+                    scale=None, beta=self.beta)

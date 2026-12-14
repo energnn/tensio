@@ -5,11 +5,12 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 """Shunt compensator lever family."""
+from collections.abc import Mapping
+
 import numpy as np
 import pandas as pd
 import pypowsybl.network as pn
 from energnn.graph import HyperEdgeSet
-from omegaconf import DictConfig
 from pypowsybl.sensitivity import SensitivityVariableType
 
 from .binary import _BinaryLevers
@@ -24,16 +25,17 @@ class ControllableShunts(_BinaryLevers):
     decision_feature = "switch_state"
     variable_type = SensitivityVariableType.SHUNT_COMPENSATOR_SUSCEPTANCE
 
-    def __init__(self, df: pd.DataFrame, init_shunt_factor: float, delta_shunt_factor: float,
-                 beta: float = 1.0, alpha_reg: float = 0.3):
+    def __init__(self, df: pd.DataFrame, init_shunt_factor: float = 1.0, delta_shunt_factor: float = 1.0,
+                 beta: float = 1.0, max_logit: float = 3.0, lookahead: float = 1.0):
         self.df = df
+        self.lookahead = lookahead
         self.init_shunt_factor = init_shunt_factor
         self.delta_shunt_factor = delta_shunt_factor
         self.beta = beta
-        self.alpha_reg = alpha_reg
+        self.max_logit = max_logit
 
     @classmethod
-    def build(cls, network: pn.Network, shunts_df: pd.DataFrame, cfg: DictConfig) -> "ControllableShunts":
+    def build(cls, network: pn.Network, shunts_df: pd.DataFrame, cfg: Mapping) -> "ControllableShunts":
         """Build from a network and the controllable-shunts CSV index (which shunts to control)."""
         return cls(df=network.get_shunt_compensators().loc[shunts_df.index.to_list()], **cfg)
 

@@ -8,7 +8,8 @@
 
 ``data/ieee118_gradient_reference.npz`` holds the gradient of the hand-derived adjoint-fused path this
 one replaced (commit a7f22c2), at the zero decision and at an off-zero one; the two agreed to 2e-10
-there. It pins the loss, the relaxation and the adjoint wiring: a change to any of them that moves the
+there. The on/off families' part was rewritten when their ``alpha_reg`` prior was removed: the new gradient
+is the old reference minus that prior, to 2e-10. It pins the loss, the relaxation and the adjoint wiring: a change to any of them that moves the
 gradient fails here, locally and through the Ray batch.
 """
 import jax
@@ -40,7 +41,7 @@ _CFG = DictConfig({
     "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 1.0},
     "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 1.0},
     "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-    "loss": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    "loss": {"min_nominal_v": 200.0, "epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
 })
 _REFERENCE = np.load(os.path.join(_TESTS_DIR, "data", "ieee118_gradient_reference.npz"))
 _FAMILIES = ("controllable_shunts", "controllable_lines", "controllable_secondary_voltage_control_zones")
@@ -48,7 +49,7 @@ _FAMILIES = ("controllable_shunts", "controllable_lines", "controllable_secondar
 
 @pytest.fixture(scope="module")
 def problem() -> TensioProblem:
-    return TensioProblem.create(**_PATHS, cfg=_CFG)
+    return TensioProblem.create_from_path(**_PATHS, cfg=_CFG)
 
 
 def _decision(problem, tag: str):
@@ -120,8 +121,7 @@ def test_gradient_matches_finite_difference(problem):
     sections = process.network.get_linear_shunt_compensator_sections(all_attributes=True)
     b = sections["b_per_section"][shunts.df.index].to_numpy()
     g = np.asarray(gradient.hyper_edge_sets["controllable_shunts"].feature_array)[:, 0]
-    prior = shunts.alpha_reg * z * sigma * (1 - sigma)
-    theta = (g / shunts.delta_shunt_factor - prior) / (shunts.beta * sigma * (1 - sigma) * b)
+    theta = g / shunts.delta_shunt_factor / (shunts.beta * sigma * (1 - sigma) * b)
     saved = dict(TENSIO_DEFAULT_PARAMETERS.provider_parameters)
     TENSIO_DEFAULT_PARAMETERS.provider_parameters = {**saved, "networkCacheEnabled": "false"}
     try:

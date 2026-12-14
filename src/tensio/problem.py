@@ -5,13 +5,16 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 
+from collections.abc import Mapping
+
+import pypowsybl.network as pn
 from energnn.graph import Graph
 from energnn.problem import Problem
-from omegaconf import DictConfig
+from energnn_feature_store_client import ProblemMetadata
 
 from .graphs import TensioGraphs, build_zero_decision
 from .problem_io import CODE_VERSION, COMPONENTS, read_instance, write_instance
-from .process import TensioProcess
+from .process import Levers, Loss, TensioProcess
 from .process.objective.loss import LOSS_KEY, loss_section
 from .training.lever_metrics import member_lever_metrics
 
@@ -26,22 +29,21 @@ class TensioProblem(TensioGraphs, Problem):
     :param process: Underlying simulation engine.
     :param context: Pre-computed context graph (output of :meth:`TensioProcess.extract_context`).
     :param zero_decision: Pre-computed zero decision graph (output of :func:`build_zero_decision`).
+    :param metadata: Feature-store metadata of the instance, usually attached later by :meth:`set_metadata`.
     """
 
     def __init__(
-        self,
-        *,
-        process: TensioProcess,
-        context: Graph | None,
-        zero_decision: Graph | None,
-        context_metrics: bool = False,
+            self,
+            *,
+            process: TensioProcess,
+            context: Graph | None,
+            zero_decision: Graph | None,
+            metadata: ProblemMetadata | None = None,
     ):
         self.process = process
         self.context = context
         self.zero_decision = zero_decision
-        # Feature-store metadata, attached at dataset-build time via set_metadata (None until then).
-        self.metadata = None
-        self.context_metrics = context_metrics
+        self.metadata = metadata
 
     @staticmethod
     def get_code_version() -> int:
@@ -59,8 +61,6 @@ class TensioProblem(TensioGraphs, Problem):
         :param config_id: Identifier of the build configuration that generated this instance.
         :param filter_tags: Tags used to select this instance into datasets.
         """
-        from energnn_feature_store_client import ProblemMetadata
-
         self.metadata = ProblemMetadata(
             name=name,
             config_id=config_id,
@@ -80,30 +80,61 @@ class TensioProblem(TensioGraphs, Problem):
         return self.metadata
 
     @classmethod
-    def create(
-        cls,
-        *,
-        network_path: str,
-        lines_path: str,
-        secondary_voltage_control_path: str,
-        shunts_path: str,
-        cfg: DictConfig,
-        reduce_border_hops: int | None = None,
-        context_metrics: bool = False,
+    def create(cls, network: pn.Network, *, levers: Levers | None = None, loss: Loss | None = None) -> "TensioProblem":
+        """Build a :class:`TensioProblem` from a pypowsybl network; everything else is optional.
+
+        ``TensioProblem.create(network)`` opens every linear shunt compensator, every
+        secondary voltage control zone the network carries and the voltage setpoint of every regulating
+        generator no zone drives to the tertiary control, and optimises every
+        line, two-winding transformer and bus with the default cost function. The network is prepared
+        **in place** and kept by the problem: pass a copy if the caller's network must stay untouched.
+
+        To work on a part of a large network only, reduce it first
+        (:func:`tensio.reduction.reduce_around`).
+
+        :param network: The pypowsybl network.
+        :param levers: What a decision acts on, e.g. ``Levers(controllable_shunts=[...],
+            delta_shunt_factor=0.5)``: which shunts, zones and generators, and how a decision moves them
+            (:class:`~tensio.process.Levers`). ``None`` = ``Levers()``.
+        :param loss: The cost function, e.g. ``Loss(lambda_j=0.01, countries=["FR"])``: which lines,
+            transformers and buses it optimises, and its weights (:class:`~tensio.process.Loss`).
+            ``None`` = ``Loss()``.
+        :returns: A fully initialised :class:`TensioProblem`.
+
+        Both are descriptions: they are bound to the network here and left untouched, so the same ones
+        can create several problems. A config file's sections map onto them with
+        :meth:`Levers.from_config <tensio.process.Levers.from_config>` and ``Loss(**cfg["loss"])``, which
+        is what :meth:`create_from_path` does.
+        """
+        return cls._from_process(TensioProcess.build(network=network, levers=levers, loss=loss))
+
+    @classmethod
+    def create_from_path(
+            cls,
+            *,
+            network_path: str,
+            lines_path: str | None = None,
+            secondary_voltage_control_path: str | None = None,
+            shunts_path: str | None = None,
+            generators_path: str | None = None,
+            cfg: Mapping | None = None,
     ) -> "TensioProblem":
-        """Build a :class:`TensioProblem` from raw grid files.
+        """Build a :class:`TensioProblem` from raw grid files (:meth:`create` on the loaded files).
+
+        A CSV path left to ``None`` takes the family's default (every element the network has, and no line).
 
         :param network_path: Path to the network file (.xiidm).
-        :param lines_path: Path to the *mise-hors-usage* CSV configuration file.
+        :param lines_path: Path to the *mise-hors-usage* CSV configuration file (lines: experimental, see
+            :class:`~tensio.process.Levers`).
         :param secondary_voltage_control_path: Path to the secondary voltage control zones CSV configuration file.
         :param shunts_path: Path to the shunt compensator CSV configuration file.
-        :param cfg: Hydra / OmegaConf configuration with cost-function parameters.
-        :param reduce_border_hops: If set, reduce the raw network around the border of the monitored
-            countries (``cfg.loss.countries``, required then): keep their voltage levels +
-            foreign ones within this many hops, BEFORE preparation. Applied at build
-            time only — a serialised instance already carries the reduced network, so the load path never
-            re-applies it.
-        :param context_metrics: If set, compute metrics on the context.
+        :param generators_path: Path to the CSV listing the generators whose voltage setpoint is controllable
+            (column ``generator_id``).
+        :param cfg: Optional mapping (a plain ``dict``, an OmegaConf config, ...) with any of the sections
+            ``controllable_shunts``, ``controllable_lines``,
+            ``controllable_secondary_voltage_control_zones``, ``controllable_generators`` and ``loss``, each
+            holding keyword arguments
+            of its component; a missing section or key takes the default.
         :returns: A fully initialised :class:`TensioProblem`.
         """
         process = TensioProcess.build_from_files(
@@ -111,12 +142,15 @@ class TensioProblem(TensioGraphs, Problem):
             lines_path=lines_path,
             shunts_path=shunts_path,
             secondary_voltage_control_path=secondary_voltage_control_path,
+            generators_path=generators_path,
             cfg=cfg,
-            reduce_border_hops=reduce_border_hops,
         )
+        return cls._from_process(process)
+
+    @classmethod
+    def _from_process(cls, process: TensioProcess) -> "TensioProblem":
         context = process.extract_context()
-        zero_decision = build_zero_decision(context)
-        return cls(process=process, context=context, zero_decision=zero_decision, context_metrics=context_metrics)
+        return cls(process=process, context=context, zero_decision=build_zero_decision(context))
 
     @classmethod
     def load(cls, *, path: str) -> "TensioProblem":
@@ -125,9 +159,7 @@ class TensioProblem(TensioGraphs, Problem):
         :raises ValueError: If the on-disk code version does not match :data:`~tensio.problem_io.CODE_VERSION`.
         """
         process, context, metadata = read_instance(path)
-        problem = cls(process=process, context=context, zero_decision=build_zero_decision(context))
-        problem.metadata = metadata
-        return problem
+        return cls(process=process, context=context, zero_decision=build_zero_decision(context), metadata=metadata)
 
     def save(self, *, path: str, iidm_format: str = "JIIDM") -> None:
         """Write this instance into the directory *path* (:func:`~tensio.problem_io.write_instance`): the
@@ -163,7 +195,7 @@ class TensioProblem(TensioGraphs, Problem):
         return score, info
 
     def get_gradient(
-        self, *, decision: Graph, step_with_metrics: bool = False, step: int | None = None
+            self, *, decision: Graph, step_with_metrics: bool = False, step: int | None = None
     ) -> tuple[Graph, dict]:
         """The gradient of the cost with respect to *decision* (:meth:`~tensio.process.TensioProcess.get_gradient`).
 
@@ -185,7 +217,7 @@ class TensioProblem(TensioGraphs, Problem):
         lever definitions (``df``) — is fixed at construction (dataset-build time). Everything else in
         the config is a plain scalar consumed at score / gradient / inject time: the objective cost
         weights (``epsilon_*``, ``lambda_*``) and, per family, the relaxation factors, ``beta`` and
-        ``alpha_reg``. Re-applying them here is what lets a run re-select the objective on a *downloaded*
+        ``max_logit``. Re-applying them here is what lets a run re-select the objective on a *downloaded*
         instance without rebuilding the dataset.
 
         Only attributes that already exist are set, and ``None`` values are skipped, so build-only keys

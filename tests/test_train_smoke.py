@@ -12,7 +12,7 @@ SavedSource -> load), using the actual trainer AND the actual ``problem`` block 
 tests/data/train_config/train.yaml. The problem is built with ``cfg.problem`` (so the monitored-bus selection,
 ``min_nominal_v=200``, and the fictitious thresholds are the real ones) and each actor then gets
 ``apply_run_config`` with that same block — exactly what TensioProblemLoader does at train time, so the run-time
-scalars (relaxation factors, ``beta``/``alpha_reg``, the objective
+scalars (relaxation factors, ``beta``/``max_logit``, the objective
 weights) match a real run. No feature store, tracker or checkpoint manager is needed: the Trainer treats
 those as optional.
 
@@ -139,12 +139,12 @@ def test_training_runs_end_to_end(tmp_path, actor_pool):
     run_cfg = OmegaConf.to_container(problem_cfg, resolve=True)
 
     net_118, lines_118, shunts_118, secondary_voltage_control_118 = _IEEE118
-    pb_118 = TensioProblem.create(
+    pb_118 = TensioProblem.create_from_path(
         network_path=net_118, lines_path=lines_118, shunts_path=shunts_118,
         secondary_voltage_control_path=secondary_voltage_control_118, cfg=problem_cfg
     )
     net_300 = _ieee300_tensio_network(str(tmp_path / "ieee300_fr.xiidm"))
-    pb_300 = TensioProblem.create(
+    pb_300 = TensioProblem.create_from_path(
         network_path=net_300,
         lines_path=os.path.join(_IEEE300_CFG_DIR, "controllable_lines.csv"),
         shunts_path=os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),
@@ -199,12 +199,12 @@ def test_eval_on_heterogeneous_batch(tmp_path, actor_pool):
     run_cfg = OmegaConf.to_container(problem_cfg, resolve=True)
 
     net_118, lines_118, shunts_118, secondary_voltage_control_118 = _IEEE118
-    pb_118 = TensioProblem.create(
+    pb_118 = TensioProblem.create_from_path(
         network_path=net_118, lines_path=lines_118, shunts_path=shunts_118,
         secondary_voltage_control_path=secondary_voltage_control_118, cfg=problem_cfg
     )
     net_300 = _ieee300_tensio_network(str(tmp_path / "ieee300_fr.xiidm"))
-    pb_300 = TensioProblem.create(
+    pb_300 = TensioProblem.create_from_path(
         network_path=net_300,
         lines_path=os.path.join(_IEEE300_CFG_DIR, "controllable_lines.csv"),
         shunts_path=os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),
@@ -237,7 +237,7 @@ def test_eval_on_violated_ieee300(tmp_path, actor_pool):
 
     net, n_caps = _violated_ieee300_network(str(tmp_path / "ieee300_violated.xiidm"))
     assert n_caps > 0, "no capacitive controllable shunts available to deactivate"
-    pb = TensioProblem.create(
+    pb = TensioProblem.create_from_path(
         network_path=net,
         lines_path=os.path.join(_IEEE300_CFG_DIR, "controllable_lines.csv"),
         shunts_path=os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),

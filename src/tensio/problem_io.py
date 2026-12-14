@@ -15,17 +15,26 @@ import pickle
 import tempfile
 from zipfile import ZipFile, is_zipfile
 
+import pandas as pd
 import pypowsybl.network as pn
 from energnn.graph import Graph
 
-from .process import FAMILIES, ControllableSecondaryVoltageControlZones, Loss, TensioProcess
+from .process import (
+    FAMILIES,
+    ControllableGenerators,
+    ControllableSecondaryVoltageControlZones,
+    Levers,
+    Loss,
+    TensioProcess,
+)
 from .process.objective.levers.preparation import set_missing_regulated_sides
 
 logger = logging.getLogger("tensio")
 
-#: The on-disk format version; an instance written under another one is refused on read, except version 1
-#: during its transition (:func:`_upgrade_v1`). Version 2 renamed the secondary voltage control family.
-CODE_VERSION: int = 2
+#: The on-disk format version; an instance written under another one is refused on read, except versions 1
+#: and 2 during their transition (:func:`_upgrade_v1`, :func:`_upgrade_v2`). Version 2 renamed the secondary
+#: voltage control family, version 3 added the generator voltage setpoint family.
+CODE_VERSION: int = 3
 
 #: Supported IIDM serialisation formats mapped to their file extension. JIIDM is the default: BIIDM is
 #: more compact but has failed to *load* on real networks in this wheel (see the BIIDM-unsafe note), and
@@ -63,6 +72,29 @@ def _upgrade_v1(state: dict, path: str) -> dict:
                                                            for name, value in zones.items()}
     return state
 # ---- end of version 1 compatibility
+
+
+# ---- Version 2 compatibility: delete this block and its call in _read_dir once every stored instance has been
+# ---- re-built as version 3; a version 2 instance is then refused like any other version.
+_v2_warned = False
+
+
+def _upgrade_v2(state: dict, path: str) -> dict:
+    """A version 2 *state* as a version 3 one: it has no generator lever, and its context, which lacks the
+    generators' hyper-edge set, is rebuilt from the network."""
+    global _v2_warned
+    if not _v2_warned:
+        _v2_warned = True
+        logger.warning("Reading version %d instance(s) (e.g. %r) saved before the generator voltage setpoint "
+                       "levers: they load with none, their context rebuilt. Re-build them as version %d to "
+                       "control generators.", state["meta"]["code_version"], path, CODE_VERSION)
+    state[ControllableGenerators.key] = dict(ControllableGenerators(
+        df=pd.DataFrame({"target_v": pd.Series(dtype=float), "voltage_regulator_on": pd.Series(dtype=bool),
+                         "regulated_bus_id": pd.Series(dtype=str), "voltage_level_id": pd.Series(dtype=str)}
+                        ).rename_axis("id")).__dict__)
+    state["context"] = None
+    return state
+# ---- end of version 2 compatibility
 
 
 def _restore_component(cls: type, state: dict) -> object:
@@ -112,8 +144,8 @@ def read_instance(path: str) -> tuple[TensioProcess, Graph, object]:
     ``pn.load`` needs a real filesystem path for the network, a zip is extracted to a temp directory first.
     *metadata* is ``None`` when the instance carries none.
 
-    :raises ValueError: If the on-disk code version is neither :data:`CODE_VERSION` nor 1 (read through
-        :func:`_upgrade_v1` during its transition).
+    :raises ValueError: If the on-disk code version is neither :data:`CODE_VERSION` nor 1 or 2 (read through
+        :func:`_upgrade_v1` and :func:`_upgrade_v2` during their transition).
     """
     if is_zipfile(path):
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -129,8 +161,10 @@ def _read_dir(path: str) -> tuple[TensioProcess, Graph, object]:
         state = pickle.load(f)
 
     meta = state["meta"]
-    if meta["code_version"] == 1:
-        state = _upgrade_v1(state, path)
+    if meta["code_version"] in (1, 2):
+        if meta["code_version"] == 1:
+            state = _upgrade_v1(state, path)
+        state = _upgrade_v2(state, path)
     elif meta["code_version"] != CODE_VERSION:
         raise ValueError(
             f"Serialised TensioProblem at {path!r} has code version {meta['code_version']}, expected {CODE_VERSION}."
@@ -143,12 +177,14 @@ def _read_dir(path: str) -> tuple[TensioProcess, Graph, object]:
     zones = components[ControllableSecondaryVoltageControlZones.key]
     if not hasattr(zones, "pilot_nominal_v"):  # instances saved before it was stored
         zones.pilot_nominal_v = zones.nominal_voltages(network)
-    process = TensioProcess(network=network, **components)
+    process = TensioProcess(network=network, loss=components["loss"],
+                            levers=Levers.from_families(*(components[family.key] for family in FAMILIES)))
     # Instances saved before context persistence do not carry this key. Rebuild only for those legacy
     # instances; current instances retain the graph exactly as it was produced at build time.
     context = state.get("context")
     if context is None:
-        logger.warning("Serialised TensioProblem has no saved context; rebuilding it from the network.")
+        if meta["code_version"] == CODE_VERSION:
+            logger.warning("Serialised TensioProblem has no saved context; rebuilding it from the network.")
         context = process.extract_context()
 
     metadata = None

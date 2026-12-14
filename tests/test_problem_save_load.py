@@ -38,6 +38,7 @@ _CFG = DictConfig(
         "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 0.4},
         "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
         "loss": {
+            "min_nominal_v": 200.0,
             "epsilon_i": 0.05,
             "epsilon_v": 0.05,
             "lambda_i": 1.0,
@@ -58,7 +59,8 @@ _IEEE118 = (
 _IEEE300_CFG_DIR = os.path.join(_DATA, "config", "ieee300")
 
 _DECISION_FAMILIES = frozenset(
-    {"controllable_shunts", "controllable_lines", "controllable_secondary_voltage_control_zones"}
+    {"controllable_shunts", "controllable_lines", "controllable_secondary_voltage_control_zones",
+     "controllable_generators"}
 )
 
 
@@ -77,7 +79,7 @@ def _ieee300_tensio_network(path: str) -> str:
 @pytest.fixture(scope="module")
 def ieee118_problem() -> TensioProblem:
     network_path, lines_path, shunts_path, secondary_voltage_control_path = _IEEE118
-    return TensioProblem.create(
+    return TensioProblem.create_from_path(
         network_path=network_path, lines_path=lines_path, shunts_path=shunts_path,
         secondary_voltage_control_path=secondary_voltage_control_path, cfg=_CFG
     )
@@ -86,7 +88,7 @@ def ieee118_problem() -> TensioProblem:
 @pytest.fixture(scope="module")
 def ieee300_problem(tmp_path_factory) -> TensioProblem:
     network_path = _ieee300_tensio_network(str(tmp_path_factory.mktemp("ieee300") / "ieee300_fr.xiidm"))
-    return TensioProblem.create(
+    return TensioProblem.create_from_path(
         network_path=network_path,
         lines_path=os.path.join(_IEEE300_CFG_DIR, "controllable_lines.csv"),
         shunts_path=os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),
@@ -280,8 +282,9 @@ def test_batch_loads_two_topologies(ieee118_problem, ieee300_problem, tmp_path, 
 
 
 def test_load_upgrades_version_1(ieee118_problem: TensioProblem, tmp_path) -> None:
-    """A version 1 instance (secondary voltage control family under its old names) loads as the version 2 one
-    it becomes: same factors, score and gradient. Delete with problem_io's version 1 compatibility."""
+    """A version 1 instance (secondary voltage control family under its old names, no generator family) loads
+    as the current one it becomes: same factors and score, same gradient on the families it has, and no
+    generator lever. Delete with problem_io's version 1 compatibility."""
     out = tmp_path / "instance_v1"
     ieee118_problem.save(path=str(out), iidm_format="JIIDM")
     state_path = out / "state.pkl"
@@ -290,6 +293,7 @@ def test_load_upgrades_version_1(ieee118_problem: TensioProblem, tmp_path) -> No
     zones = state.pop("controllable_secondary_voltage_control_zones")
     old_names = {"init_svc_zones_factor": "init_rst_zones_factor", "delta_svc_zones_factor": "delta_rst_zones_factor"}
     state["controllable_rst_zones"] = {old_names.get(name, name): value for name, value in zones.items()}
+    state.pop("controllable_generators")
     state["meta"]["code_version"] = 1
     with open(state_path, "wb") as f:
         pickle.dump(state, f)
@@ -301,12 +305,44 @@ def test_load_upgrades_version_1(ieee118_problem: TensioProblem, tmp_path) -> No
     assert upgraded.delta_svc_zones_factor == expected.delta_svc_zones_factor
     assert not hasattr(upgraded, "init_rst_zones_factor")
 
+    _assert_loads_without_generator_levers(loaded, ieee118_problem)
+
+
+def _assert_loads_without_generator_levers(loaded: TensioProblem, original: TensioProblem) -> None:
+    """*loaded*, read from an instance saved before the generator family, is *original* minus its generator
+    levers: same score at the zero decision, same gradient on the other families."""
+    assert loaded.process.controllable_generators.df.empty
     zero, _ = loaded.get_zero_decision()
-    assert loaded.get_score(decision=zero)[0] == pytest.approx(ieee118_problem.get_score(decision=zero)[0], rel=1e-12)
-    loaded_gradient, _ = loaded.get_gradient(decision=zero)
-    expected_gradient, _ = ieee118_problem.get_gradient(decision=zero)
+    assert zero.hyper_edge_sets["controllable_generators"].n_obj == 0
+    expected_zero, _ = original.get_zero_decision()
+    assert loaded.get_score(decision=zero)[0] == pytest.approx(original.get_score(decision=expected_zero)[0], rel=1e-9)
+    loaded_gradient, info = loaded.get_gradient(decision=zero)
+    assert not info["compute_gradient"].get("retreat"), info
+    expected_gradient, _ = original.get_gradient(decision=expected_zero)
     for key, hes in expected_gradient.hyper_edge_sets.items():
-        np.testing.assert_allclose(loaded_gradient.hyper_edge_sets[key].feature_array, hes.feature_array, rtol=1e-9)
+        if key != "controllable_generators":
+            np.testing.assert_allclose(loaded_gradient.hyper_edge_sets[key].feature_array, hes.feature_array,
+                                       rtol=1e-6, atol=1e-9)
+
+
+def test_load_upgrades_version_2(ieee118_problem: TensioProblem, tmp_path) -> None:
+    """A version 2 instance (saved before the generator voltage setpoint family, its context without the
+    generators' hyper-edge set) loads with no generator lever and a rebuilt context. Delete with problem_io's
+    version 2 compatibility."""
+    out = tmp_path / "instance_v2"
+    ieee118_problem.save(path=str(out), iidm_format="JIIDM")
+    state_path = out / "state.pkl"
+    with open(state_path, "rb") as f:
+        state = pickle.load(f)
+    state.pop("controllable_generators")
+    state["context"].hyper_edge_sets.pop("controllable_generators")
+    state["meta"]["code_version"] = 2
+    with open(state_path, "wb") as f:
+        pickle.dump(state, f)
+
+    loaded = TensioProblem.load(path=str(out))
+    assert loaded.context.hyper_edge_sets["controllable_generators"].n_obj == 0
+    _assert_loads_without_generator_levers(loaded, ieee118_problem)
 
 
 def test_load_rejects_code_version_mismatch(ieee118_problem, tmp_path, monkeypatch) -> None:

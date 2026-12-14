@@ -12,14 +12,20 @@ import pandas as pd
 import pytest
 from omegaconf import DictConfig
 
-from tensio.process import ControllableLines, ControllableSecondaryVoltageControlZones, ControllableShunts, TensioProcess
+from tensio.process import (
+    ControllableGenerators,
+    ControllableLines,
+    ControllableSecondaryVoltageControlZones,
+    ControllableShunts,
+    TensioProcess,
+)
 
 _CFG = DictConfig(
     {
         "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 1.0},
         "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 1.0},
         "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-        "loss": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+        "loss": {"min_nominal_v": 200.0, "epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
     }
 )
 
@@ -56,6 +62,9 @@ def _make_zero_decision(process: TensioProcess) -> SimpleNamespace:
             "controllable_lines": SimpleNamespace(feature_array=np.zeros((len(process.controllable_lines.df), 1))),
             "controllable_secondary_voltage_control_zones": SimpleNamespace(
                 feature_array=np.zeros((len(process.controllable_secondary_voltage_control_zones.df), 1))
+            ),
+            "controllable_generators": SimpleNamespace(
+                feature_array=np.zeros((len(process.controllable_generators.df), 1))
             ),
         }
     )
@@ -155,6 +164,7 @@ class TestExtractContext:
             "controllable_shunts",
             "controllable_lines",
             "controllable_secondary_voltage_control_zones",
+            "controllable_generators",
         ):
             assert key in ctx.hyper_edge_sets, f"hyper_edge_set manquant : {key}"
 
@@ -553,3 +563,77 @@ class TestControllableSecondaryVoltageControlZones:
                 assert not np.allclose(bus_voltage_states[i], bus_voltage_states[j]), (
                     f"secondary voltage control zones {i} and {j} produced identical bus voltage profiles"
                 )
+
+
+class TestControllableGenerators:
+    """Generator voltage setpoints: continuous, ``target_v = initial_target_v + delta_generators_factor·
+    nominal_v·delta`` (1 % of the nominal voltage per unit of delta by default), within the voltage limits."""
+
+    key = "controllable_generators"
+
+    def _target_v(self, process) -> np.ndarray:
+        return process.network.get_generators(attributes=["target_v"]).loc[
+            process.controllable_generators.df.index, "target_v"].to_numpy()
+
+    def test_levers_are_the_regulating_generators_no_zone_drives(self, process):
+        family = process.controllable_generators
+        assert isinstance(family, ControllableGenerators)
+        generators = process.network.get_generators(attributes=["voltage_regulator_on"])
+        units = process.network.get_extensions("secondaryVoltageControl", "units")
+        driven = set(units.index[units["participate"]])
+        assert driven and not driven & set(family.df.index)
+        assert set(family.df.index) == set(generators.index[generators["voltage_regulator_on"]]) - driven
+
+    def test_zero_delta_preserves_target_v(self, process):
+        initial = process.controllable_generators.df["target_v"].to_numpy()
+        process.get_score(decision=_make_zero_decision(process))
+        np.testing.assert_allclose(self._target_v(process), initial)
+
+    def test_unitary_injection_shifts_exactly_one_setpoint(self, process):
+        initial = process.controllable_generators.df["target_v"].to_numpy()
+        decision = _make_zero_decision(process)
+        family = process.controllable_generators
+        assert family.delta_generators_factor == 0.01
+        low, high = family.bounds()
+        for i in (0, len(initial) // 2, len(initial) - 1):
+            decision.hyper_edge_sets[self.key].feature_array *= 0
+            decision.hyper_edge_sets[self.key].feature_array[i] = -0.5
+            _, infos = process.get_score(decision=decision, get_info=True)
+            assert infos["compute_score"]["converged"]
+            expected = initial.copy()
+            expected[i] -= 0.5 * 0.01 * family.nominal_v[i]
+            assert low[i] < expected[i] < high[i]
+            np.testing.assert_allclose(self._target_v(process), expected)
+
+    def test_generators_regulating_the_same_bus_move_together(self, process):
+        """One setpoint per regulated bus: the group moves by the mean of its deltas and shares the gradient."""
+        family = process.controllable_generators
+        df = family.df.copy()
+        df.iloc[1, df.columns.get_loc("regulated_bus_id")] = df["regulated_bus_id"].iloc[0]
+        shared = ControllableGenerators(df=df, delta_generators_factor=2.0)
+        delta = np.zeros((len(df), 1))
+        delta[0], delta[2] = 1.0, 1.0
+        shift = shared.activation_logit(SimpleNamespace(feature_array=delta))
+        np.testing.assert_allclose(shift[:3], [1.0, 1.0, 2.0])
+        np.testing.assert_allclose(shared.relaxation(process.network)["scale"][:3], [0.5, 0.5, 1.0])
+
+    def test_setpoints_stop_at_the_voltage_limits(self, process):
+        """However large the delta, a setpoint stays within the voltage limits of its regulated bus, and the
+        gradient no longer pushes it further out."""
+        family = process.controllable_generators
+        low, high = family.bounds()
+        assert np.isfinite(low).all() and np.isfinite(high).all()
+        levels = process.network.get_voltage_levels(attributes=["low_voltage_limit", "high_voltage_limit"])
+        own = levels.loc[family.df["voltage_level_id"]]
+        target_v = family.df["target_v"].to_numpy()
+        np.testing.assert_allclose(low, np.minimum(own["low_voltage_limit"].to_numpy(), target_v))
+        np.testing.assert_allclose(high, np.maximum(own["high_voltage_limit"].to_numpy(), target_v))
+
+        for sign, bound in ((1.0, high), (-1.0, low)):
+            pushed = SimpleNamespace(feature_array=np.full((len(family.df), 1), sign * 1000.0))
+            np.testing.assert_allclose(family.target_v(pushed), bound)
+            outward = np.full(len(family.df), -sign)  # a descent step subtracts the gradient
+            np.testing.assert_array_equal(family.project_gradient(pushed, outward), 0.0)
+            np.testing.assert_array_equal(family.project_gradient(pushed, -outward), -outward)
+
+        process.get_score(decision=_make_zero_decision(process))  # leave the network at the zero decision

@@ -6,9 +6,16 @@
 #
 """The process: the network and its objective (:mod:`tensio.process.objective`: levers, simulation, loss,
 their score and its gradient)."""
-from .objective.levers import FAMILIES, ControllableLines, ControllableSecondaryVoltageControlZones, ControllableShunts
+from .objective.levers import (
+    FAMILIES,
+    ControllableGenerators,
+    ControllableLines,
+    ControllableSecondaryVoltageControlZones,
+    ControllableShunts,
+    Levers,
+)
 from .objective.loss import Loss
 from .process import TensioProcess
 
 __all__ = ["TensioProcess", "ControllableShunts", "ControllableLines", "ControllableSecondaryVoltageControlZones", "Loss",
-           "FAMILIES"]
+           "ControllableGenerators", "FAMILIES", "Levers"]
