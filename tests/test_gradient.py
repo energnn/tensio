@@ -21,14 +21,12 @@ import os
 
 import numpy as np
 import pytest
-import ray
 from energnn.graph import separate_graphs
 from omegaconf import DictConfig
 
 from tensio.problem import TensioProblem
 from tensio.process.objective.gradient import decision_gradient
 from tensio.process.objective.simulation import TENSIO_DEFAULT_PARAMETERS, run_simulation
-from tensio.training.actor import TensioProblemRay
 from tensio.training.batch import TensioProblemBatch
 from tensio.training.sources import FileSource
 
@@ -75,15 +73,12 @@ def test_gradient_matches_reference(problem, tag):
     assert "retreat" not in info["compute_gradient"]
 
 
-def test_batch_gradient_matches_reference(problem):
+# Actors are separate processes: the driver's jax_enable_x64 does not reach them.
+@pytest.mark.parametrize("actor_pool", [{"JAX_ENABLE_X64": "1"}], indirect=True, ids=["x64"])
+def test_batch_gradient_matches_reference(problem, actor_pool):
     """Same gradient through the Ray actors, collation and padding the trainer uses."""
-    if not ray.is_initialized():
-        ray.init(ignore_reinit_error=True, num_cpus=3)
-    # Actors are separate processes: the driver's jax_enable_x64 does not reach them.
-    opts = {"runtime_env": {"env_vars": {"JAX_ENABLE_X64": "1"}}}
-    envs = [TensioProblemRay.options(**opts).remote() for _ in range(2)]
     paths = tuple(_PATHS[k] for k in ("network_path", "lines_path", "shunts_path", "secondary_voltage_control_path"))
-    batch = TensioProblemBatch.create(envs, [FileSource(*paths, _CFG)] * 2)
+    batch = TensioProblemBatch.create([FileSource(*paths, _CFG)] * 2, actor_pool)
     decision, _ = batch.get_zero_decision()
     gradient, _ = batch.get_gradient(decision=decision)
     for member in separate_graphs(gradient):

@@ -13,7 +13,7 @@ from energnn.graph import Graph, GraphShape, collate_graphs, max_shape
 from energnn.problem import ProblemBatch
 
 from ..graphs import TensioGraphs
-from .actor import TensioProblemRay
+from .actor import TensioActorPool
 from .collation import normalize_shape, pad_for_collation, split
 from .lever_metrics import aggregate_switching_counts
 from .metrics import gradient_norm_metrics, merge_member_metrics
@@ -30,11 +30,11 @@ class BatchInitError(RuntimeError):
 class TensioProblemBatch(TensioGraphs, ProblemBatch):
     """Batch of :class:`~tensio.problem.TensioProblem` instances running as Ray actors.
 
-    Orchestrates parallel computation across multiple :class:`TensioProblemRay`
-    actors. Context and decision graphs are padded to a common maximum shape,
-    then collated into a single batched graph for GNN processing.
+    Orchestrates parallel computation across the actors of a
+    :class:`~tensio.training.actor.TensioActorPool`. Context and decision graphs are padded to a common maximum
+    shape, then collated into a single batched graph for GNN processing.
 
-    :param envs: Pool of initialised Ray actors, one per problem in the batch.
+    :param actors: The actors that host a member, in batch order.
     :param context: Collated context graph for the whole batch.
     :param max_context_shape: Padding shape used for context graphs.
     :param zero_decision: Collated zero-decision graph for the whole batch.
@@ -47,14 +47,14 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
 
     def __init__(
         self,
-        envs: list[TensioProblemRay],
+        actors: list,
         context: Graph,
         max_context_shape: GraphShape,
         zero_decision: Graph,
         max_zero_decision_shape: GraphShape,
         context_metrics: bool = False,
     ):
-        self.envs = envs
+        self.actors = list(actors)
         self.context = context
         self.max_context_shape = max_context_shape
         self.zero_decision = zero_decision
@@ -67,61 +67,68 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
         self, *, decision_list: list[Graph], step_with_metrics: bool = False, step: int | None = None
     ) -> tuple[list[float], dict]:
         score_metrics_list = ray.get([
-            env.get_score.remote(decision=d, step_with_metrics=step_with_metrics, step=step)
-            for env, d in zip(self.envs, decision_list)
+            actor.get_score.remote(decision=d, step_with_metrics=step_with_metrics, step=step)
+            for actor, d in zip(self.actors, decision_list)
         ])
         scores, metrics_list = zip(*score_metrics_list)
         return list(scores), aggregate_switching_counts(merge_member_metrics(list(metrics_list)))
 
     @classmethod
-    def _collate(cls, envs: list[TensioProblemRay], max_context_shape: GraphShape | None,
+    def _collate(cls, actors: list, max_context_shape: GraphShape | None,
                  max_zero_decision_shape: GraphShape | None, context_metrics: bool) -> "TensioProblemBatch":
-        """The batch of the initialised *envs*: their contexts and zero decisions padded to the given shapes
+        """The batch of the initialised *actors*: their contexts and zero decisions padded to the given shapes
         (``None``: the largest member's) and collated."""
         def collated(graphs: list[Graph], shape: GraphShape | None) -> tuple[Graph, GraphShape]:
             shape = shape if shape is not None else normalize_shape(max_shape([g.true_shape for g in graphs]))
             pad_for_collation(graphs, shape)
             return collate_graphs(graphs), shape
 
-        context, context_shape = collated([g for g, _ in ray.get([e.get_context.remote() for e in envs])],
+        context, context_shape = collated([g for g, _ in ray.get([a.get_context.remote() for a in actors])],
                                           max_context_shape)
-        zero_decision, zero_shape = collated([g for g, _ in ray.get([e.get_zero_decision.remote() for e in envs])],
+        zero_decision, zero_shape = collated([g for g, _ in ray.get([a.get_zero_decision.remote() for a in actors])],
                                              max_zero_decision_shape)
-        return cls(envs, context, context_shape, zero_decision, zero_shape, context_metrics=context_metrics)
+        return cls(actors, context, context_shape, zero_decision, zero_shape,
+                   context_metrics=context_metrics)
 
     @classmethod
     def create(
         cls,
-        envs: list[TensioProblemRay],
         sources: list["FileSource | SavedSource | FeatureStoreSource"],
+        actor_pool: TensioActorPool,
         *,
         context_max_shape: GraphShape | None = None,
         zero_decision_max_shape: GraphShape | None = None,
         jit_pad_shapes: dict | None = None,
         context_metrics: bool = False,
     ) -> "TensioProblemBatch":
-        """The batch of *sources*, one per actor (the first ``len(sources)`` of *envs*), each loaded by its
-        own actor (see :class:`~tensio.training.sources.FeatureStoreSource` for the multi-node path).
+        """The batch of *sources*, each loaded by its own actor, the first ``len(sources)`` of *actor_pool*
+        (see :class:`~tensio.training.sources.FeatureStoreSource` for the multi-node path).
 
         A member whose source fails to load is dropped and logged; ``names`` / ``failures`` say which. Raises
         :class:`BatchInitError` when none loads.
 
+        :param actor_pool: The pool the batch takes its actors from.
         :param context_max_shape: Context padding shape; ``None``: the largest member's.
         :param zero_decision_max_shape: Decision padding shape; ``None``: the largest member's.
         :param jit_pad_shapes: Dataset-wide padding targets of the gradient's jits, set on every member.
         :param context_metrics: Whether ``get_context(step_with_metrics=True)`` returns full context stats.
+        :raises ValueError: If *actor_pool* has fewer actors than there are sources.
         """
-        envs = envs[: len(sources)]
-        results = ray.get([env.initialize.remote(source=source, jit_pad_shapes=jit_pad_shapes)
-                           for env, source in zip(envs, sources)])
+        if actor_pool.max_actors < len(sources):
+            raise ValueError(f"A batch needs one actor per member: the pool has {actor_pool.max_actors} actor(s) "
+                             f"for {len(sources)} source(s).")
+        actors = actor_pool.actors[: len(sources)]
+        results = ray.get([actor.initialize.remote(source=source, jit_pad_shapes=jit_pad_shapes)
+                           for actor, source in zip(actors, sources)])
         failures = [result for result in results if not result.success]
-        good = [(env, result.name) for env, result in zip(envs, results) if result.success]
+        good = [(actor, result.name) for actor, result in zip(actors, results) if result.success]
         if failures:
             driver_logger.warning("%d/%d batch member(s) failed to load and were dropped: %s",
                                   len(failures), len(results), summarize_failures(failures))
         if not good:
             raise BatchInitError(f"no batch member loaded: {summarize_failures(failures)}")
-        batch = cls._collate([env for env, _ in good], context_max_shape, zero_decision_max_shape, context_metrics)
+        batch = cls._collate([actor for actor, _ in good], context_max_shape, zero_decision_max_shape,
+                             context_metrics)
         batch.names = [name for _, name in good]
         batch.failures = failures
         return batch
@@ -137,7 +144,7 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
 
     def apply_run_config(self, run_cfg: dict) -> None:
         """Apply the run's ``problem:`` config to every member (:meth:`~tensio.problem.TensioProblem.apply_run_config`)."""
-        ray.get([env.apply_run_config.remote(run_cfg) for env in self.envs])
+        ray.get([actor.apply_run_config.remote(run_cfg) for actor in self.actors])
 
     def get_gradient(
         self, *, decision: Graph, step_with_metrics: bool = False, step: int | None = None
@@ -169,8 +176,8 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
             metrics.update(score_metrics)
 
         gradient_metrics_list = ray.get([
-            env.get_gradient.remote(decision=d, step_with_metrics=step_with_metrics, step=step)
-            for env, d in zip(self.envs, decision_list)
+            actor.get_gradient.remote(decision=d, step_with_metrics=step_with_metrics, step=step)
+            for actor, d in zip(self.actors, decision_list)
         ])
         gradient_list, gradient_metrics_list = zip(*gradient_metrics_list)
         pad_for_collation(list(gradient_list), self.max_zero_decision_shape)

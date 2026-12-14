@@ -238,13 +238,11 @@ def test_save_load_round_trip(problem: TensioProblem, tmp_path, iidm_format: str
         loaded.apply_run_config({"loss": {"lambda_j": 0.5}, "objective_function": {"lambda_j": 0.25}})
 
 
-def test_batch_loads_two_topologies(ieee118_problem, ieee300_problem, tmp_path) -> None:
+def test_batch_loads_two_topologies(ieee118_problem, ieee300_problem, tmp_path, actor_pool) -> None:
     """A heterogeneous [IEEE-118, IEEE-300] batch assembles straight from saved instances — the loader's
     path: TensioProblemBatch.create -> SavedSource -> TensioProblem.load."""
-    import ray
     from energnn.graph import max_shape
 
-    from tensio.training.actor import TensioProblemRay
     from tensio.training.batch import TensioProblemBatch
     from tensio.training.collation import normalize_shape
     from tensio.training.sources import SavedSource
@@ -260,32 +258,27 @@ def test_batch_loads_two_topologies(ieee118_problem, ieee300_problem, tmp_path) 
     context_max_shape = normalize_shape(max_shape([c.true_shape for c in contexts]))
     zero_decision_max_shape = normalize_shape(max_shape([z.true_shape for z in zero_decisions]))
 
-    ray.init(num_cpus=2, log_to_driver=False, ignore_reinit_error=True)
-    try:
-        envs = [TensioProblemRay.remote() for _ in range(2)]
-        batch = TensioProblemBatch.create(
-            envs,
-            [SavedSource(str(path_118)), SavedSource(str(path_300))],
-            context_max_shape=context_max_shape,
-            zero_decision_max_shape=zero_decision_max_shape,
-        )
+    batch = TensioProblemBatch.create(
+        [SavedSource(str(path_118)), SavedSource(str(path_300))],
+        actor_pool,
+        context_max_shape=context_max_shape,
+        zero_decision_max_shape=zero_decision_max_shape,
+    )
 
-        # Padding is the per-family max across the two very different networks.
-        hes = batch.context.hyper_edge_sets
-        assert hes["controllable_shunts"].n_obj == 14  # IEEE-300 drives it (14 > 118's 13)
-        assert hes["controllable_lines"].n_obj == 8     # IEEE-300 drives it (8 > 118's 4)
-        assert hes["controllable_secondary_voltage_control_zones"].n_obj == 3
-        assert batch.context.is_batch
+    # Padding is the per-family max across the two very different networks.
+    hes = batch.context.hyper_edge_sets
+    assert hes["controllable_shunts"].n_obj == 14  # IEEE-300 drives it (14 > 118's 13)
+    assert hes["controllable_lines"].n_obj == 8     # IEEE-300 drives it (8 > 118's 4)
+    assert hes["controllable_secondary_voltage_control_zones"].n_obj == 3
+    assert batch.context.is_batch
 
-        grad, _ = batch.get_gradient(decision=batch.zero_decision)
-        assert grad.is_batch
-        assert _DECISION_FAMILIES <= set(grad.hyper_edge_sets)
-        l2 = np.sqrt(
-            sum(float(np.nansum(np.asarray(h.feature_array) ** 2)) for h in grad.hyper_edge_sets.values())
-        )
-        assert np.isfinite(l2) and l2 > 0.0
-    finally:
-        ray.shutdown()
+    grad, _ = batch.get_gradient(decision=batch.zero_decision)
+    assert grad.is_batch
+    assert _DECISION_FAMILIES <= set(grad.hyper_edge_sets)
+    l2 = np.sqrt(
+        sum(float(np.nansum(np.asarray(h.feature_array) ** 2)) for h in grad.hyper_edge_sets.values())
+    )
+    assert np.isfinite(l2) and l2 > 0.0
 
 
 def test_load_upgrades_version_1(ieee118_problem: TensioProblem, tmp_path) -> None:

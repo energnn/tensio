@@ -1,400 +1,59 @@
 {
  "get_gradient": {
-  "levers/controllable_generators/delta_v/10th": [
-   -5.212126350402821,
-   -5.130238729476923,
-   -6.13994201087952
-  ],
-  "levers/controllable_generators/delta_v/25th": [
-   -2.7390873098373447,
-   -2.6800474798679375,
-   -2.6371147701144224
-  ],
-  "levers/controllable_generators/delta_v/50th": [
-   0.20308609664439814,
-   1.1112467122077874,
-   -0.4509069532155934
-  ],
-  "levers/controllable_generators/delta_v/75th": [
-   4.013753957748406,
-   3.728299241065997,
-   2.331182838678359
-  ],
-  "levers/controllable_generators/delta_v/90th": [
-   6.905439319610607,
-   5.179564066886894,
-   4.385579818725587
-  ],
-  "levers/controllable_generators/delta_v/mae": [
-   4.138394706831423,
-   3.529204074225803,
-   3.1213928323429667
-  ],
-  "levers/controllable_generators/delta_v/max": [
-   8.28990540504455,
-   8.732633185386646,
-   7.5202100944518975
-  ],
-  "levers/controllable_generators/delta_v/mean": [
-   -0.038016441783242476,
-   0.511312845891645,
-   -0.4874698523033497
-  ],
-  "levers/controllable_generators/delta_v/min": [
-   -14.505734610557568,
-   -9.792357873916629,
-   -9.928684358596797
-  ],
-  "levers/controllable_generators/delta_v/rmse": [
-   5.1894091943541945,
-   4.243966726096206,
-   4.009461776943327
-  ],
-  "levers/controllable_generators/delta_v/std": [
-   5.189269942545097,
-   4.213052663549072,
-   3.9797181915136774
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/10th": [
-   -4.848906603813182,
-   -5.359762816429128,
-   -6.150156363487248
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/25th": [
-   -2.650749158263217,
-   -2.998989118337633,
-   -2.477538521289823
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/50th": [
-   0.20924302428960573,
-   0.9533740961551729,
-   -0.5404929041862516
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/75th": [
-   3.9424305009841873,
-   3.319082812070846,
-   1.682798922657966
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/90th": [
-   6.5993104505538955,
-   4.848958259582514,
-   4.275222433090201
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/mae": [
-   3.5643683771193024,
-   3.349454268274832,
-   3.0449499604403956
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/max": [
-   8.28990540504455,
-   5.882865657806406,
-   7.5202100944518975
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/mean": [
-   0.4833361622989159,
-   0.1052211978156123,
-   -0.6805776864141226
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/min": [
-   -7.789999999999992,
-   -9.792357873916629,
-   -9.928684358596797
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/rmse": [
-   4.209815637011459,
-   4.05090638591443,
-   3.9910220033551997
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/std": [
-   4.181977265820601,
-   4.049539609260855,
-   3.9325654023830996
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/10th": [
-   129.97315393309592,
-   130.2728252223015,
-   128.85903832855226
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/25th": [
-   133.91146983325484,
-   132.17852032086253,
-   131.25578941002487
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/50th": [
-   136.89720079922677,
-   136.73169150280953,
-   136.39032902312277
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/75th": [
-   141.08360543060303,
-   140.5477880233526,
-   139.20519351848958
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/90th": [
-   144.26737768878937,
-   144.97853805685043,
-   142.76640972776414
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/mae": [
-   137.43856116229892,
-   137.0604461978156,
-   136.27464731358586
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/max": [
-   158.12540414333344,
-   164.4849945628643,
-   167.8321105003357
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/mean": [
-   137.43856116229892,
-   137.0604461978156,
-   136.27464731358586
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/min": [
-   124.0,
-   125.44764212608338,
-   125.15926737785338
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/rmse": [
-   137.583250317804,
-   137.25178941800453,
-   136.4700095317108
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/std": [
-   6.308143439121468,
-   7.244845512497636,
-   7.299589107820762
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/10th": [
-   -14.337879846096053,
-   4.114316554069535,
-   -1.6716885316371872
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/25th": [
-   -14.08609769940378,
-   4.522485637664801,
-   0.44077084511519615
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/50th": [
-   -13.666460788249992,
-   5.20276744365691,
-   3.961536473035835
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/75th": [
-   -3.2312094390392474,
-   6.967700314521778,
-   4.670949295163155
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/90th": [
-   3.0299413704872,
-   8.026660037040699,
-   5.096596988439546
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/mae": [
-   11.79207910299302,
-   5.9258681535720825,
-   4.140631124377251
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/max": [
-   7.204041910171497,
-   8.732633185386646,
-   5.380362117290474
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/mean": [
-   -6.989384496212021,
-   5.9258681535720825,
-   2.087301269173622
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/min": [
-   -14.505734610557568,
-   3.842203831672691,
-   -3.079994782805443
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/rmse": [
-   12.235014056826275,
-   6.274025866151459,
-   4.247683117593888
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/std": [
-   10.042114983152086,
-   2.0609432781175134,
-   3.6994574303806114
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/10th": [
-   335.99568444728845,
-   357.5845473146438,
-   348.1583114683628
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/25th": [
-   340.4014023005962,
-   360.77491850852965,
-   354.9282708451152
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/50th": [
-   347.74426538944243,
-   366.0922038316727,
-   366.21153647303584
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/75th": [
-   358.59915364980696,
-   366.7724856376648,
-   366.92094929516315
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/90th": [
-   365.1120866060257,
-   367.18065472126005,
-   367.34659698843956
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/mae": [
-   350.08561550378795,
-   363.00086815357207,
-   359.1623012691736
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/max": [
-   369.4540419101715,
-   367.4527674436569,
-   367.6303621172905
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/mean": [
-   350.08561550378795,
-   363.00086815357207,
-   359.1623012691736
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/min": [
-   333.05853921175,
-   355.4576331853866,
-   343.6450052171945
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/rmse": [
-   350.4046963806614,
-   363.04047845848174,
-   359.3303318708091
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/std": [
-   14.950353271994645,
-   5.362715647536908,
-   10.987663510372984
-  ],
-  "levers/controllable_generators/setpoint_v/10th": [
-   130.28889447669982,
-   130.56534973182679,
-   129.26989382801057
-  ],
-  "levers/controllable_generators/setpoint_v/25th": [
-   134.21272199463846,
-   132.25736454713345,
-   131.4843028020859
-  ],
-  "levers/controllable_generators/setpoint_v/50th": [
-   137.64602653741838,
-   137.48321660041807,
-   136.88136519670485
-  ],
-  "levers/controllable_generators/setpoint_v/75th": [
-   142.32342585325242,
-   141.28046502470968,
-   140.62514450383185
-  ],
-  "levers/controllable_generators/setpoint_v/90th": [
-   147.2113451774597,
-   149.4809084444046,
-   146.74453892719748
-  ],
-  "levers/controllable_generators/setpoint_v/mae": [
-   152.2744021628679,
-   152.8237314505428,
-   151.8249487523478
-  ],
-  "levers/controllable_generators/setpoint_v/max": [
-   369.4540419101715,
-   367.4527674436569,
-   367.6303621172905
-  ],
-  "levers/controllable_generators/setpoint_v/mean": [
-   152.2744021628679,
-   152.8237314505428,
-   151.8249487523478
-  ],
-  "levers/controllable_generators/setpoint_v/min": [
-   124.0,
-   125.44764212608338,
-   125.15926737785338
-  ],
-  "levers/controllable_generators/setpoint_v/rmse": [
-   161.78627765834338,
-   163.45949750347876,
-   162.274344378591
-  ],
-  "levers/controllable_generators/setpoint_v/std": [
-   54.656253846049005,
-   57.99926231963779,
-   57.29003211596686
-  ],
-  "levers/controllable_lines/active_ratio/10th": 0.8,
-  "levers/controllable_lines/active_ratio/25th": 0.875,
-  "levers/controllable_lines/active_ratio/50th": 1.0,
-  "levers/controllable_lines/active_ratio/75th": 1.0,
-  "levers/controllable_lines/active_ratio/90th": 1.0,
-  "levers/controllable_lines/active_ratio/mae": 0.9166666666666666,
-  "levers/controllable_lines/active_ratio/max": 1.0,
-  "levers/controllable_lines/active_ratio/mean": 0.9166666666666666,
-  "levers/controllable_lines/active_ratio/min": 0.75,
-  "levers/controllable_lines/active_ratio/rmse": 0.924211375534118,
-  "levers/controllable_lines/active_ratio/std": 0.11785113019775792,
+  "levers/controllable_lines/active_ratio/10th": 0.3,
+  "levers/controllable_lines/active_ratio/25th": 0.375,
+  "levers/controllable_lines/active_ratio/50th": 0.5,
+  "levers/controllable_lines/active_ratio/75th": 0.625,
+  "levers/controllable_lines/active_ratio/90th": 0.7,
+  "levers/controllable_lines/active_ratio/mae": 0.5,
+  "levers/controllable_lines/active_ratio/max": 0.75,
+  "levers/controllable_lines/active_ratio/mean": 0.5,
+  "levers/controllable_lines/active_ratio/min": 0.25,
+  "levers/controllable_lines/active_ratio/rmse": 0.5590169943749475,
+  "levers/controllable_lines/active_ratio/std": 0.25,
   "levers/controllable_lines/logit/10th": [
-   -1.0440376520156858,
-   0.5787721455097199,
-   2.350498902797699
+   -1.6047725915908813,
+   -1.3084562361240386
   ],
   "levers/controllable_lines/logit/25th": [
-   1.5557008385658264,
-   1.3595830649137497,
-   2.7680353224277496
+   -1.3641673922538757,
+   -0.22785867750644684
   ],
   "levers/controllable_lines/logit/50th": [
-   3.0,
-   2.39668345451355,
-   3.0
+   -0.801837682723999,
+   0.4473991394042969
   ],
   "levers/controllable_lines/logit/75th": [
-   3.0,
-   3.0,
-   3.0
+   0.13526318967342377,
+   1.0473779290914536
   ],
   "levers/controllable_lines/logit/90th": [
-   3.0,
-   3.0,
-   3.0
+   1.0504564821720126,
+   1.992473238706589
   ],
   "levers/controllable_lines/logit/mae": [
-   2.9442991614341736,
-   1.9628996104002,
-   2.7680353224277496
+   1.257359191775322,
+   1.3865474164485931
   ],
   "levers/controllable_lines/logit/max": [
-   3.0,
-   3.0,
-   3.0
+   1.660585343837738,
+   2.622536778450012
   ],
   "levers/controllable_lines/logit/mean": [
-   1.5557008385658264,
-   1.9628996104002,
-   2.7680353224277496
+   -0.42706651985645294,
+   0.37212011218070984
   ],
   "levers/controllable_lines/logit/min": [
-   -2.7771966457366943,
-   0.05823153257369995,
-   2.0721412897109985
+   -1.7651760578155518,
+   -2.0288546085357666
   ],
   "levers/controllable_lines/logit/rmse": [
-   2.945879376735033,
-   2.3032344529910156,
-   2.7970417195907697
+   1.371748573351588,
+   1.688602226676618
   ],
   "levers/controllable_lines/logit/std": [
-   2.5015995289331125,
-   1.2049539679737011,
-   0.4017746071164705
+   1.3035752130620675,
+   1.647089585313394
   ],
   "levers/controllable_lines/n_activated/10th": 0.0,
   "levers/controllable_lines/n_activated/25th": 0.0,
@@ -407,17 +66,17 @@
   "levers/controllable_lines/n_activated/min": 0.0,
   "levers/controllable_lines/n_activated/rmse": 0.0,
   "levers/controllable_lines/n_activated/std": 0.0,
-  "levers/controllable_lines/n_active/10th": 3.2,
-  "levers/controllable_lines/n_active/25th": 3.5,
-  "levers/controllable_lines/n_active/50th": 4.0,
-  "levers/controllable_lines/n_active/75th": 4.0,
-  "levers/controllable_lines/n_active/90th": 4.0,
-  "levers/controllable_lines/n_active/mae": 3.6666666666666665,
-  "levers/controllable_lines/n_active/max": 4.0,
-  "levers/controllable_lines/n_active/mean": 3.6666666666666665,
-  "levers/controllable_lines/n_active/min": 3.0,
-  "levers/controllable_lines/n_active/rmse": 3.696845502136472,
-  "levers/controllable_lines/n_active/std": 0.4714045207910317,
+  "levers/controllable_lines/n_active/10th": 1.2,
+  "levers/controllable_lines/n_active/25th": 1.5,
+  "levers/controllable_lines/n_active/50th": 2.0,
+  "levers/controllable_lines/n_active/75th": 2.5,
+  "levers/controllable_lines/n_active/90th": 2.8,
+  "levers/controllable_lines/n_active/mae": 2.0,
+  "levers/controllable_lines/n_active/max": 3.0,
+  "levers/controllable_lines/n_active/mean": 2.0,
+  "levers/controllable_lines/n_active/min": 1.0,
+  "levers/controllable_lines/n_active/rmse": 2.23606797749979,
+  "levers/controllable_lines/n_active/std": 1.0,
   "levers/controllable_lines/n_available/10th": 4.0,
   "levers/controllable_lines/n_available/25th": 4.0,
   "levers/controllable_lines/n_available/50th": 4.0,
@@ -429,423 +88,346 @@
   "levers/controllable_lines/n_available/min": 4.0,
   "levers/controllable_lines/n_available/rmse": 4.0,
   "levers/controllable_lines/n_available/std": 0.0,
-  "levers/controllable_lines/n_changed/10th": 0.0,
-  "levers/controllable_lines/n_changed/25th": 0.0,
-  "levers/controllable_lines/n_changed/50th": 0.0,
-  "levers/controllable_lines/n_changed/75th": 0.5,
-  "levers/controllable_lines/n_changed/90th": 0.8,
-  "levers/controllable_lines/n_changed/mae": 0.3333333333333333,
-  "levers/controllable_lines/n_changed/max": 1.0,
-  "levers/controllable_lines/n_changed/mean": 0.3333333333333333,
-  "levers/controllable_lines/n_changed/min": 0.0,
-  "levers/controllable_lines/n_changed/rmse": 0.5773502691896257,
-  "levers/controllable_lines/n_changed/std": 0.4714045207910317,
-  "levers/controllable_lines/n_deactivated/10th": 0.0,
-  "levers/controllable_lines/n_deactivated/25th": 0.0,
-  "levers/controllable_lines/n_deactivated/50th": 0.0,
-  "levers/controllable_lines/n_deactivated/75th": 0.5,
-  "levers/controllable_lines/n_deactivated/90th": 0.8,
-  "levers/controllable_lines/n_deactivated/mae": 0.3333333333333333,
-  "levers/controllable_lines/n_deactivated/max": 1.0,
-  "levers/controllable_lines/n_deactivated/mean": 0.3333333333333333,
-  "levers/controllable_lines/n_deactivated/min": 0.0,
-  "levers/controllable_lines/n_deactivated/rmse": 0.5773502691896257,
-  "levers/controllable_lines/n_deactivated/std": 0.4714045207910317,
+  "levers/controllable_lines/n_changed/10th": 1.2,
+  "levers/controllable_lines/n_changed/25th": 1.5,
+  "levers/controllable_lines/n_changed/50th": 2.0,
+  "levers/controllable_lines/n_changed/75th": 2.5,
+  "levers/controllable_lines/n_changed/90th": 2.8,
+  "levers/controllable_lines/n_changed/mae": 2.0,
+  "levers/controllable_lines/n_changed/max": 3.0,
+  "levers/controllable_lines/n_changed/mean": 2.0,
+  "levers/controllable_lines/n_changed/min": 1.0,
+  "levers/controllable_lines/n_changed/rmse": 2.23606797749979,
+  "levers/controllable_lines/n_changed/std": 1.0,
+  "levers/controllable_lines/n_deactivated/10th": 1.2,
+  "levers/controllable_lines/n_deactivated/25th": 1.5,
+  "levers/controllable_lines/n_deactivated/50th": 2.0,
+  "levers/controllable_lines/n_deactivated/75th": 2.5,
+  "levers/controllable_lines/n_deactivated/90th": 2.8,
+  "levers/controllable_lines/n_deactivated/mae": 2.0,
+  "levers/controllable_lines/n_deactivated/max": 3.0,
+  "levers/controllable_lines/n_deactivated/mean": 2.0,
+  "levers/controllable_lines/n_deactivated/min": 1.0,
+  "levers/controllable_lines/n_deactivated/rmse": 2.23606797749979,
+  "levers/controllable_lines/n_deactivated/std": 1.0,
   "levers/controllable_secondary_voltage_control_zones/delta_v/10th": [
-   -0.032637965834874196,
-   -0.03281633500009775,
-   0.01195788625627756
+   0.00686191413551569,
+   -0.018042213609442116
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/25th": [
-   -0.02722057552819024,
-   -0.024064571131020784,
-   0.012114223558455706
+   0.007495125290006399,
+   -0.015683246194384992
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/50th": [
-   -0.01819159168371698,
-   -0.009478298015892506,
-   0.012374785728752613
+   0.008550477214157581,
+   -0.011751633835956454
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/75th": [
-   -0.00916260783924372,
-   0.005107975099235773,
-   0.01263534789904952
+   0.009605829138308764,
+   -0.007820021477527916
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/90th": [
-   -0.0037452175325597627,
-   0.013859738968312742,
-   0.012791685201227665
+   0.010239040292799474,
+   -0.005461054062470793
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/mae": [
-   0.01819159168371698,
-   0.029172546230256557,
-   0.012374785728752613
+   0.008550477214157581,
+   0.011751633835956454
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/max": [
-   -0.00013362399477045983,
-   0.019694248214364052,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/mean": [
-   -0.01819159168371698,
-   -0.009478298015892506,
-   0.012374785728752613
+   0.008550477214157581,
+   -0.011751633835956454
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/min": [
-   -0.0362495593726635,
-   -0.03865084424614906,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/rmse": [
-   0.025632483395920055,
-   0.030673695356681886,
-   0.012385753606902515
+   0.008807140927966715,
+   0.014139702994129285
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/std": [
-   0.01805796768894652,
-   0.029172546230256557,
-   0.0005211243405938148
+   0.0021107038483023643,
+   0.007863224716857076
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/10th": [
-   -0.00013362399477045983,
-   -0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/25th": [
-   -0.00013362399477045983,
-   -0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/50th": [
-   -0.00013362399477045983,
-   -0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/75th": [
-   -0.00013362399477045983,
-   -0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/90th": [
-   -0.00013362399477045983,
-   -0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/mae": [
-   0.00013362399477045983,
-   0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/max": [
-   -0.00013362399477045983,
-   -0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/mean": [
-   -0.00013362399477045983,
-   -0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/min": [
-   -0.00013362399477045983,
-   -0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/rmse": [
-   0.00013362399477045983,
-   0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/std": [
-   0.0,
    0.0,
    0.0
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/10th": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/25th": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/50th": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/75th": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/90th": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/mae": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/max": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/mean": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/min": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/rmse": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/std": [
-   0.0,
    0.0,
    0.0
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/10th": [
-   -0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/25th": [
-   -0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/50th": [
-   -0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/75th": [
-   -0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/90th": [
-   -0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/mae": [
-   0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/max": [
-   -0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/mean": [
-   -0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/min": [
-   -0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/rmse": [
-   0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/std": [
-   0.0,
    0.0,
    0.0
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/10th": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/25th": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/50th": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/75th": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/90th": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/mae": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/max": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/mean": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/min": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/rmse": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/std": [
-   0.0,
    0.0,
    0.0
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/10th": [
-   158.4038173914327,
-   158.37474627396517,
-   158.4203542941665
+   158.41780164925808,
+   158.4021015549028
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/25th": [
-   188.60767835362165,
-   188.59277639032987,
-   188.62947630935994
+   188.6264467905992,
+   188.60902093998337
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/50th": [
-   238.94744662393651,
-   238.95615991760434,
-   238.97801300134898
+   238.9741886928344,
+   238.95388658178427
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/75th": [
-   289.2872148942514,
-   289.31954344487883,
-   289.32654969333805
+   289.3219305950696,
+   289.2987522235852
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/90th": [
-   319.4910758564404,
-   319.53757356124356,
-   319.5356717085315
+   319.53057573641075,
+   319.5056716086658
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/mae": [
-   238.94744662393651,
-   238.95615991760434,
-   238.97801300134898
+   238.9741886928344,
+   238.95388658178427
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/max": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/mean": [
-   238.94744662393651,
-   238.95615991760434,
-   238.97801300134898
+   238.9741886928344,
+   238.95388658178427
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/min": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/rmse": [
-   259.29182657024694,
-   259.3181982889536,
-   259.3268040256757
+   259.3226625654125,
+   259.3017198140116
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/std": [
-   100.67953654062977,
-   100.72676705454897,
-   100.69707338397812
+   100.69548380447043,
+   100.68973128360186
   ],
-  "levers/controllable_shunts/active_ratio/10th": 0.5076923076923077,
-  "levers/controllable_shunts/active_ratio/25th": 0.5192307692307692,
-  "levers/controllable_shunts/active_ratio/50th": 0.5384615384615384,
-  "levers/controllable_shunts/active_ratio/75th": 0.5874125874125874,
-  "levers/controllable_shunts/active_ratio/90th": 0.6167832167832168,
-  "levers/controllable_shunts/active_ratio/mae": 0.5582750582750583,
-  "levers/controllable_shunts/active_ratio/max": 0.6363636363636364,
-  "levers/controllable_shunts/active_ratio/mean": 0.5582750582750583,
-  "levers/controllable_shunts/active_ratio/min": 0.5,
-  "levers/controllable_shunts/active_ratio/rmse": 0.5612187648586235,
-  "levers/controllable_shunts/active_ratio/std": 0.05740610888589627,
+  "levers/controllable_shunts/active_ratio/10th": 0.5446153846153846,
+  "levers/controllable_shunts/active_ratio/25th": 0.5538461538461539,
+  "levers/controllable_shunts/active_ratio/50th": 0.5692307692307692,
+  "levers/controllable_shunts/active_ratio/75th": 0.5846153846153845,
+  "levers/controllable_shunts/active_ratio/90th": 0.5938461538461538,
+  "levers/controllable_shunts/active_ratio/mae": 0.5692307692307692,
+  "levers/controllable_shunts/active_ratio/max": 0.6,
+  "levers/controllable_shunts/active_ratio/mean": 0.5692307692307692,
+  "levers/controllable_shunts/active_ratio/min": 0.5384615384615384,
+  "levers/controllable_shunts/active_ratio/rmse": 0.5700617634968894,
+  "levers/controllable_shunts/active_ratio/std": 0.03076923076923077,
   "levers/controllable_shunts/logit/10th": [
    -2.4592526912689205,
-   -2.632776975631714,
-   -1.7915439128875732
+   -2.643272566795349
   ],
   "levers/controllable_shunts/logit/25th": [
    -0.8698233366012573,
-   -1.0961930751800537,
-   -1.0161677598953247
+   -1.1464976072311401
   ],
   "levers/controllable_shunts/logit/50th": [
    0.6036854088306427,
-   0.343625009059906,
-   0.016529321670532227
+   0.1973622739315033
   ],
   "levers/controllable_shunts/logit/75th": [
    2.084785223007202,
-   2.144710958003998,
-   1.3635642528533936
+   1.8297677412629128
   ],
   "levers/controllable_shunts/logit/90th": [
-   2.9842535972595217,
-   3.0,
-   2.121759986877441
+   3.6572478294372566,
+   4.224725151062011
   ],
   "levers/controllable_shunts/logit/mae": [
-   1.783116038602132,
-   1.7146762257272548,
-   1.2964551210403443
+   2.223757221721686,
+   2.003383883833885
   ],
   "levers/controllable_shunts/logit/max": [
-   3.0,
-   3.0,
-   2.622536778450012
+   4.9120001792907715,
+   5.099390506744385
   ],
   "levers/controllable_shunts/logit/mean": [
-   0.3877927620823567,
-   0.339604223316366,
-   0.14903098344802856
+   0.37072742042633205,
+   0.4908046811819077
   ],
   "levers/controllable_shunts/logit/min": [
-   -3.0,
-   -2.7377328872680664,
-   -2.0288546085357666
+   -5.97509241104126,
+   -2.7377328872680664
   ],
   "levers/controllable_shunts/logit/rmse": [
-   2.0391007201611338,
-   2.0127824683344966,
-   1.5251705064222523
+   2.7961200310673733,
+   2.557019793127875
   ],
   "levers/controllable_shunts/logit/std": [
-   2.001886240683569,
-   1.9839259654383266,
-   1.5178718126484934
+   2.7714343592948847,
+   2.509474245211065
   ],
   "levers/controllable_shunts/n_activated/10th": 0.0,
   "levers/controllable_shunts/n_activated/25th": 0.0,
@@ -858,28 +440,28 @@
   "levers/controllable_shunts/n_activated/min": 0.0,
   "levers/controllable_shunts/n_activated/rmse": 0.0,
   "levers/controllable_shunts/n_activated/std": 0.0,
-  "levers/controllable_shunts/n_active/10th": 5.4,
-  "levers/controllable_shunts/n_active/25th": 6.0,
-  "levers/controllable_shunts/n_active/50th": 7.0,
-  "levers/controllable_shunts/n_active/75th": 7.0,
-  "levers/controllable_shunts/n_active/90th": 7.0,
-  "levers/controllable_shunts/n_active/mae": 6.333333333333333,
+  "levers/controllable_shunts/n_active/10th": 6.1,
+  "levers/controllable_shunts/n_active/25th": 6.25,
+  "levers/controllable_shunts/n_active/50th": 6.5,
+  "levers/controllable_shunts/n_active/75th": 6.75,
+  "levers/controllable_shunts/n_active/90th": 6.9,
+  "levers/controllable_shunts/n_active/mae": 6.5,
   "levers/controllable_shunts/n_active/max": 7.0,
-  "levers/controllable_shunts/n_active/mean": 6.333333333333333,
-  "levers/controllable_shunts/n_active/min": 5.0,
-  "levers/controllable_shunts/n_active/rmse": 6.4031242374328485,
-  "levers/controllable_shunts/n_active/std": 0.9428090415820634,
-  "levers/controllable_shunts/n_available/10th": 10.2,
-  "levers/controllable_shunts/n_available/25th": 10.5,
-  "levers/controllable_shunts/n_available/50th": 11.0,
-  "levers/controllable_shunts/n_available/75th": 12.0,
-  "levers/controllable_shunts/n_available/90th": 12.6,
-  "levers/controllable_shunts/n_available/mae": 11.333333333333334,
+  "levers/controllable_shunts/n_active/mean": 6.5,
+  "levers/controllable_shunts/n_active/min": 6.0,
+  "levers/controllable_shunts/n_active/rmse": 6.519202405202649,
+  "levers/controllable_shunts/n_active/std": 0.5,
+  "levers/controllable_shunts/n_available/10th": 10.3,
+  "levers/controllable_shunts/n_available/25th": 10.75,
+  "levers/controllable_shunts/n_available/50th": 11.5,
+  "levers/controllable_shunts/n_available/75th": 12.25,
+  "levers/controllable_shunts/n_available/90th": 12.7,
+  "levers/controllable_shunts/n_available/mae": 11.5,
   "levers/controllable_shunts/n_available/max": 13.0,
-  "levers/controllable_shunts/n_available/mean": 11.333333333333334,
+  "levers/controllable_shunts/n_available/mean": 11.5,
   "levers/controllable_shunts/n_available/min": 10.0,
-  "levers/controllable_shunts/n_available/rmse": 11.40175425099138,
-  "levers/controllable_shunts/n_available/std": 1.247219128924647,
+  "levers/controllable_shunts/n_available/rmse": 11.597413504743201,
+  "levers/controllable_shunts/n_available/std": 1.5,
   "levers/controllable_shunts/n_changed/10th": 3.2,
   "levers/controllable_shunts/n_changed/25th": 3.5,
   "levers/controllable_shunts/n_changed/50th": 4.0,
@@ -889,8 +471,8 @@
   "levers/controllable_shunts/n_changed/max": 5.0,
   "levers/controllable_shunts/n_changed/mean": 4.0,
   "levers/controllable_shunts/n_changed/min": 3.0,
-  "levers/controllable_shunts/n_changed/rmse": 4.08248290463863,
-  "levers/controllable_shunts/n_changed/std": 0.816496580927726,
+  "levers/controllable_shunts/n_changed/rmse": 4.123105625617661,
+  "levers/controllable_shunts/n_changed/std": 1.0,
   "levers/controllable_shunts/n_deactivated/10th": 3.2,
   "levers/controllable_shunts/n_deactivated/25th": 3.5,
   "levers/controllable_shunts/n_deactivated/50th": 4.0,
@@ -900,405 +482,64 @@
   "levers/controllable_shunts/n_deactivated/max": 5.0,
   "levers/controllable_shunts/n_deactivated/mean": 4.0,
   "levers/controllable_shunts/n_deactivated/min": 3.0,
-  "levers/controllable_shunts/n_deactivated/rmse": 4.08248290463863,
-  "levers/controllable_shunts/n_deactivated/std": 0.816496580927726
+  "levers/controllable_shunts/n_deactivated/rmse": 4.123105625617661,
+  "levers/controllable_shunts/n_deactivated/std": 1.0
  },
  "get_score": {
-  "levers/controllable_generators/delta_v/10th": [
-   -5.212126350402821,
-   -5.130238729476923,
-   -6.13994201087952
-  ],
-  "levers/controllable_generators/delta_v/25th": [
-   -2.7390873098373447,
-   -2.6800474798679375,
-   -2.6371147701144224
-  ],
-  "levers/controllable_generators/delta_v/50th": [
-   0.20308609664439814,
-   1.1112467122077874,
-   -0.4509069532155934
-  ],
-  "levers/controllable_generators/delta_v/75th": [
-   4.013753957748406,
-   3.728299241065997,
-   2.331182838678359
-  ],
-  "levers/controllable_generators/delta_v/90th": [
-   6.905439319610607,
-   5.179564066886894,
-   4.385579818725587
-  ],
-  "levers/controllable_generators/delta_v/mae": [
-   4.138394706831423,
-   3.529204074225803,
-   3.1213928323429667
-  ],
-  "levers/controllable_generators/delta_v/max": [
-   8.28990540504455,
-   8.732633185386646,
-   7.5202100944518975
-  ],
-  "levers/controllable_generators/delta_v/mean": [
-   -0.038016441783242476,
-   0.511312845891645,
-   -0.4874698523033497
-  ],
-  "levers/controllable_generators/delta_v/min": [
-   -14.505734610557568,
-   -9.792357873916629,
-   -9.928684358596797
-  ],
-  "levers/controllable_generators/delta_v/rmse": [
-   5.1894091943541945,
-   4.243966726096206,
-   4.009461776943327
-  ],
-  "levers/controllable_generators/delta_v/std": [
-   5.189269942545097,
-   4.213052663549072,
-   3.9797181915136774
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/10th": [
-   -4.848906603813182,
-   -5.359762816429128,
-   -6.150156363487248
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/25th": [
-   -2.650749158263217,
-   -2.998989118337633,
-   -2.477538521289823
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/50th": [
-   0.20924302428960573,
-   0.9533740961551729,
-   -0.5404929041862516
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/75th": [
-   3.9424305009841873,
-   3.319082812070846,
-   1.682798922657966
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/90th": [
-   6.5993104505538955,
-   4.848958259582514,
-   4.275222433090201
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/mae": [
-   3.5643683771193024,
-   3.349454268274832,
-   3.0449499604403956
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/max": [
-   8.28990540504455,
-   5.882865657806406,
-   7.5202100944518975
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/mean": [
-   0.4833361622989159,
-   0.1052211978156123,
-   -0.6805776864141226
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/min": [
-   -7.789999999999992,
-   -9.792357873916629,
-   -9.928684358596797
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/rmse": [
-   4.209815637011459,
-   4.05090638591443,
-   3.9910220033551997
-  ],
-  "levers/controllable_generators/nominal_v_138kv/delta_v/std": [
-   4.181977265820601,
-   4.049539609260855,
-   3.9325654023830996
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/10th": [
-   129.97315393309592,
-   130.2728252223015,
-   128.85903832855226
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/25th": [
-   133.91146983325484,
-   132.17852032086253,
-   131.25578941002487
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/50th": [
-   136.89720079922677,
-   136.73169150280953,
-   136.39032902312277
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/75th": [
-   141.08360543060303,
-   140.5477880233526,
-   139.20519351848958
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/90th": [
-   144.26737768878937,
-   144.97853805685043,
-   142.76640972776414
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/mae": [
-   137.43856116229892,
-   137.0604461978156,
-   136.27464731358586
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/max": [
-   158.12540414333344,
-   164.4849945628643,
-   167.8321105003357
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/mean": [
-   137.43856116229892,
-   137.0604461978156,
-   136.27464731358586
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/min": [
-   124.0,
-   125.44764212608338,
-   125.15926737785338
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/rmse": [
-   137.583250317804,
-   137.25178941800453,
-   136.4700095317108
-  ],
-  "levers/controllable_generators/nominal_v_138kv/setpoint_v/std": [
-   6.308143439121468,
-   7.244845512497636,
-   7.299589107820762
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/10th": [
-   -14.337879846096053,
-   4.114316554069535,
-   -1.6716885316371872
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/25th": [
-   -14.08609769940378,
-   4.522485637664801,
-   0.44077084511519615
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/50th": [
-   -13.666460788249992,
-   5.20276744365691,
-   3.961536473035835
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/75th": [
-   -3.2312094390392474,
-   6.967700314521778,
-   4.670949295163155
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/90th": [
-   3.0299413704872,
-   8.026660037040699,
-   5.096596988439546
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/mae": [
-   11.79207910299302,
-   5.9258681535720825,
-   4.140631124377251
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/max": [
-   7.204041910171497,
-   8.732633185386646,
-   5.380362117290474
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/mean": [
-   -6.989384496212021,
-   5.9258681535720825,
-   2.087301269173622
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/min": [
-   -14.505734610557568,
-   3.842203831672691,
-   -3.079994782805443
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/rmse": [
-   12.235014056826275,
-   6.274025866151459,
-   4.247683117593888
-  ],
-  "levers/controllable_generators/nominal_v_345kv/delta_v/std": [
-   10.042114983152086,
-   2.0609432781175134,
-   3.6994574303806114
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/10th": [
-   335.99568444728845,
-   357.5845473146438,
-   348.1583114683628
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/25th": [
-   340.4014023005962,
-   360.77491850852965,
-   354.9282708451152
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/50th": [
-   347.74426538944243,
-   366.0922038316727,
-   366.21153647303584
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/75th": [
-   358.59915364980696,
-   366.7724856376648,
-   366.92094929516315
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/90th": [
-   365.1120866060257,
-   367.18065472126005,
-   367.34659698843956
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/mae": [
-   350.08561550378795,
-   363.00086815357207,
-   359.1623012691736
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/max": [
-   369.4540419101715,
-   367.4527674436569,
-   367.6303621172905
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/mean": [
-   350.08561550378795,
-   363.00086815357207,
-   359.1623012691736
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/min": [
-   333.05853921175,
-   355.4576331853866,
-   343.6450052171945
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/rmse": [
-   350.4046963806614,
-   363.04047845848174,
-   359.3303318708091
-  ],
-  "levers/controllable_generators/nominal_v_345kv/setpoint_v/std": [
-   14.950353271994645,
-   5.362715647536908,
-   10.987663510372984
-  ],
-  "levers/controllable_generators/setpoint_v/10th": [
-   130.28889447669982,
-   130.56534973182679,
-   129.26989382801057
-  ],
-  "levers/controllable_generators/setpoint_v/25th": [
-   134.21272199463846,
-   132.25736454713345,
-   131.4843028020859
-  ],
-  "levers/controllable_generators/setpoint_v/50th": [
-   137.64602653741838,
-   137.48321660041807,
-   136.88136519670485
-  ],
-  "levers/controllable_generators/setpoint_v/75th": [
-   142.32342585325242,
-   141.28046502470968,
-   140.62514450383185
-  ],
-  "levers/controllable_generators/setpoint_v/90th": [
-   147.2113451774597,
-   149.4809084444046,
-   146.74453892719748
-  ],
-  "levers/controllable_generators/setpoint_v/mae": [
-   152.2744021628679,
-   152.8237314505428,
-   151.8249487523478
-  ],
-  "levers/controllable_generators/setpoint_v/max": [
-   369.4540419101715,
-   367.4527674436569,
-   367.6303621172905
-  ],
-  "levers/controllable_generators/setpoint_v/mean": [
-   152.2744021628679,
-   152.8237314505428,
-   151.8249487523478
-  ],
-  "levers/controllable_generators/setpoint_v/min": [
-   124.0,
-   125.44764212608338,
-   125.15926737785338
-  ],
-  "levers/controllable_generators/setpoint_v/rmse": [
-   161.78627765834338,
-   163.45949750347876,
-   162.274344378591
-  ],
-  "levers/controllable_generators/setpoint_v/std": [
-   54.656253846049005,
-   57.99926231963779,
-   57.29003211596686
-  ],
-  "levers/controllable_lines/active_ratio/10th": 0.8,
-  "levers/controllable_lines/active_ratio/25th": 0.875,
-  "levers/controllable_lines/active_ratio/50th": 1.0,
-  "levers/controllable_lines/active_ratio/75th": 1.0,
-  "levers/controllable_lines/active_ratio/90th": 1.0,
-  "levers/controllable_lines/active_ratio/mae": 0.9166666666666666,
-  "levers/controllable_lines/active_ratio/max": 1.0,
-  "levers/controllable_lines/active_ratio/mean": 0.9166666666666666,
-  "levers/controllable_lines/active_ratio/min": 0.75,
-  "levers/controllable_lines/active_ratio/rmse": 0.924211375534118,
-  "levers/controllable_lines/active_ratio/std": 0.11785113019775792,
+  "levers/controllable_lines/active_ratio/10th": 0.3,
+  "levers/controllable_lines/active_ratio/25th": 0.375,
+  "levers/controllable_lines/active_ratio/50th": 0.5,
+  "levers/controllable_lines/active_ratio/75th": 0.625,
+  "levers/controllable_lines/active_ratio/90th": 0.7,
+  "levers/controllable_lines/active_ratio/mae": 0.5,
+  "levers/controllable_lines/active_ratio/max": 0.75,
+  "levers/controllable_lines/active_ratio/mean": 0.5,
+  "levers/controllable_lines/active_ratio/min": 0.25,
+  "levers/controllable_lines/active_ratio/rmse": 0.5590169943749475,
+  "levers/controllable_lines/active_ratio/std": 0.25,
   "levers/controllable_lines/logit/10th": [
-   -1.0440376520156858,
-   0.5787721455097199,
-   2.350498902797699
+   -1.6047725915908813,
+   -1.3084562361240386
   ],
   "levers/controllable_lines/logit/25th": [
-   1.5557008385658264,
-   1.3595830649137497,
-   2.7680353224277496
+   -1.3641673922538757,
+   -0.22785867750644684
   ],
   "levers/controllable_lines/logit/50th": [
-   3.0,
-   2.39668345451355,
-   3.0
+   -0.801837682723999,
+   0.4473991394042969
   ],
   "levers/controllable_lines/logit/75th": [
-   3.0,
-   3.0,
-   3.0
+   0.13526318967342377,
+   1.0473779290914536
   ],
   "levers/controllable_lines/logit/90th": [
-   3.0,
-   3.0,
-   3.0
+   1.0504564821720126,
+   1.992473238706589
   ],
   "levers/controllable_lines/logit/mae": [
-   2.9442991614341736,
-   1.9628996104002,
-   2.7680353224277496
+   1.257359191775322,
+   1.3865474164485931
   ],
   "levers/controllable_lines/logit/max": [
-   3.0,
-   3.0,
-   3.0
+   1.660585343837738,
+   2.622536778450012
   ],
   "levers/controllable_lines/logit/mean": [
-   1.5557008385658264,
-   1.9628996104002,
-   2.7680353224277496
+   -0.42706651985645294,
+   0.37212011218070984
   ],
   "levers/controllable_lines/logit/min": [
-   -2.7771966457366943,
-   0.05823153257369995,
-   2.0721412897109985
+   -1.7651760578155518,
+   -2.0288546085357666
   ],
   "levers/controllable_lines/logit/rmse": [
-   2.945879376735033,
-   2.3032344529910156,
-   2.7970417195907697
+   1.371748573351588,
+   1.688602226676618
   ],
   "levers/controllable_lines/logit/std": [
-   2.5015995289331125,
-   1.2049539679737011,
-   0.4017746071164705
+   1.3035752130620675,
+   1.647089585313394
   ],
   "levers/controllable_lines/n_activated/10th": 0.0,
   "levers/controllable_lines/n_activated/25th": 0.0,
@@ -1311,17 +552,17 @@
   "levers/controllable_lines/n_activated/min": 0.0,
   "levers/controllable_lines/n_activated/rmse": 0.0,
   "levers/controllable_lines/n_activated/std": 0.0,
-  "levers/controllable_lines/n_active/10th": 3.2,
-  "levers/controllable_lines/n_active/25th": 3.5,
-  "levers/controllable_lines/n_active/50th": 4.0,
-  "levers/controllable_lines/n_active/75th": 4.0,
-  "levers/controllable_lines/n_active/90th": 4.0,
-  "levers/controllable_lines/n_active/mae": 3.6666666666666665,
-  "levers/controllable_lines/n_active/max": 4.0,
-  "levers/controllable_lines/n_active/mean": 3.6666666666666665,
-  "levers/controllable_lines/n_active/min": 3.0,
-  "levers/controllable_lines/n_active/rmse": 3.696845502136472,
-  "levers/controllable_lines/n_active/std": 0.4714045207910317,
+  "levers/controllable_lines/n_active/10th": 1.2,
+  "levers/controllable_lines/n_active/25th": 1.5,
+  "levers/controllable_lines/n_active/50th": 2.0,
+  "levers/controllable_lines/n_active/75th": 2.5,
+  "levers/controllable_lines/n_active/90th": 2.8,
+  "levers/controllable_lines/n_active/mae": 2.0,
+  "levers/controllable_lines/n_active/max": 3.0,
+  "levers/controllable_lines/n_active/mean": 2.0,
+  "levers/controllable_lines/n_active/min": 1.0,
+  "levers/controllable_lines/n_active/rmse": 2.23606797749979,
+  "levers/controllable_lines/n_active/std": 1.0,
   "levers/controllable_lines/n_available/10th": 4.0,
   "levers/controllable_lines/n_available/25th": 4.0,
   "levers/controllable_lines/n_available/50th": 4.0,
@@ -1333,423 +574,346 @@
   "levers/controllable_lines/n_available/min": 4.0,
   "levers/controllable_lines/n_available/rmse": 4.0,
   "levers/controllable_lines/n_available/std": 0.0,
-  "levers/controllable_lines/n_changed/10th": 0.0,
-  "levers/controllable_lines/n_changed/25th": 0.0,
-  "levers/controllable_lines/n_changed/50th": 0.0,
-  "levers/controllable_lines/n_changed/75th": 0.5,
-  "levers/controllable_lines/n_changed/90th": 0.8,
-  "levers/controllable_lines/n_changed/mae": 0.3333333333333333,
-  "levers/controllable_lines/n_changed/max": 1.0,
-  "levers/controllable_lines/n_changed/mean": 0.3333333333333333,
-  "levers/controllable_lines/n_changed/min": 0.0,
-  "levers/controllable_lines/n_changed/rmse": 0.5773502691896257,
-  "levers/controllable_lines/n_changed/std": 0.4714045207910317,
-  "levers/controllable_lines/n_deactivated/10th": 0.0,
-  "levers/controllable_lines/n_deactivated/25th": 0.0,
-  "levers/controllable_lines/n_deactivated/50th": 0.0,
-  "levers/controllable_lines/n_deactivated/75th": 0.5,
-  "levers/controllable_lines/n_deactivated/90th": 0.8,
-  "levers/controllable_lines/n_deactivated/mae": 0.3333333333333333,
-  "levers/controllable_lines/n_deactivated/max": 1.0,
-  "levers/controllable_lines/n_deactivated/mean": 0.3333333333333333,
-  "levers/controllable_lines/n_deactivated/min": 0.0,
-  "levers/controllable_lines/n_deactivated/rmse": 0.5773502691896257,
-  "levers/controllable_lines/n_deactivated/std": 0.4714045207910317,
+  "levers/controllable_lines/n_changed/10th": 1.2,
+  "levers/controllable_lines/n_changed/25th": 1.5,
+  "levers/controllable_lines/n_changed/50th": 2.0,
+  "levers/controllable_lines/n_changed/75th": 2.5,
+  "levers/controllable_lines/n_changed/90th": 2.8,
+  "levers/controllable_lines/n_changed/mae": 2.0,
+  "levers/controllable_lines/n_changed/max": 3.0,
+  "levers/controllable_lines/n_changed/mean": 2.0,
+  "levers/controllable_lines/n_changed/min": 1.0,
+  "levers/controllable_lines/n_changed/rmse": 2.23606797749979,
+  "levers/controllable_lines/n_changed/std": 1.0,
+  "levers/controllable_lines/n_deactivated/10th": 1.2,
+  "levers/controllable_lines/n_deactivated/25th": 1.5,
+  "levers/controllable_lines/n_deactivated/50th": 2.0,
+  "levers/controllable_lines/n_deactivated/75th": 2.5,
+  "levers/controllable_lines/n_deactivated/90th": 2.8,
+  "levers/controllable_lines/n_deactivated/mae": 2.0,
+  "levers/controllable_lines/n_deactivated/max": 3.0,
+  "levers/controllable_lines/n_deactivated/mean": 2.0,
+  "levers/controllable_lines/n_deactivated/min": 1.0,
+  "levers/controllable_lines/n_deactivated/rmse": 2.23606797749979,
+  "levers/controllable_lines/n_deactivated/std": 1.0,
   "levers/controllable_secondary_voltage_control_zones/delta_v/10th": [
-   -0.032637965834874196,
-   -0.03281633500009775,
-   0.01195788625627756
+   0.00686191413551569,
+   -0.018042213609442116
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/25th": [
-   -0.02722057552819024,
-   -0.024064571131020784,
-   0.012114223558455706
+   0.007495125290006399,
+   -0.015683246194384992
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/50th": [
-   -0.01819159168371698,
-   -0.009478298015892506,
-   0.012374785728752613
+   0.008550477214157581,
+   -0.011751633835956454
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/75th": [
-   -0.00916260783924372,
-   0.005107975099235773,
-   0.01263534789904952
+   0.009605829138308764,
+   -0.007820021477527916
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/90th": [
-   -0.0037452175325597627,
-   0.013859738968312742,
-   0.012791685201227665
+   0.010239040292799474,
+   -0.005461054062470793
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/mae": [
-   0.01819159168371698,
-   0.029172546230256557,
-   0.012374785728752613
+   0.008550477214157581,
+   0.011751633835956454
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/max": [
-   -0.00013362399477045983,
-   0.019694248214364052,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/mean": [
-   -0.01819159168371698,
-   -0.009478298015892506,
-   0.012374785728752613
+   0.008550477214157581,
+   -0.011751633835956454
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/min": [
-   -0.0362495593726635,
-   -0.03865084424614906,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/rmse": [
-   0.025632483395920055,
-   0.030673695356681886,
-   0.012385753606902515
+   0.008807140927966715,
+   0.014139702994129285
   ],
   "levers/controllable_secondary_voltage_control_zones/delta_v/std": [
-   0.01805796768894652,
-   0.029172546230256557,
-   0.0005211243405938148
+   0.0021107038483023643,
+   0.007863224716857076
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/10th": [
-   -0.00013362399477045983,
-   -0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/25th": [
-   -0.00013362399477045983,
-   -0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/50th": [
-   -0.00013362399477045983,
-   -0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/75th": [
-   -0.00013362399477045983,
-   -0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/90th": [
-   -0.00013362399477045983,
-   -0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/mae": [
-   0.00013362399477045983,
-   0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/max": [
-   -0.00013362399477045983,
-   -0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/mean": [
-   -0.00013362399477045983,
-   -0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/min": [
-   -0.00013362399477045983,
-   -0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   -0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/rmse": [
-   0.00013362399477045983,
-   0.03865084424614906,
-   0.012895910069346428
+   0.010661181062459946,
+   0.0038884091190993786
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/delta_v/std": [
-   0.0,
    0.0,
    0.0
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/10th": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/25th": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/50th": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/75th": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/90th": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/mae": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/max": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/mean": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/min": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/rmse": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_138kv/setpoint_v/std": [
-   0.0,
    0.0,
    0.0
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/10th": [
-   -0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/25th": [
-   -0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/50th": [
-   -0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/75th": [
-   -0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/90th": [
-   -0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/mae": [
-   0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/max": [
-   -0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/mean": [
-   -0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/min": [
-   -0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   -0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/rmse": [
-   0.0362495593726635,
-   0.019694248214364052,
-   0.011853661388158798
+   0.006439773365855217,
+   0.01961485855281353
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/delta_v/std": [
-   0.0,
    0.0,
    0.0
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/10th": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/25th": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/50th": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/75th": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/90th": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/mae": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/max": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/mean": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/min": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/rmse": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/nominal_v_345kv/setpoint_v/std": [
-   0.0,
    0.0,
    0.0
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/10th": [
-   158.4038173914327,
-   158.37474627396517,
-   158.4203542941665
+   158.41780164925808,
+   158.4021015549028
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/25th": [
-   188.60767835362165,
-   188.59277639032987,
-   188.62947630935994
+   188.6264467905992,
+   188.60902093998337
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/50th": [
-   238.94744662393651,
-   238.95615991760434,
-   238.97801300134898
+   238.9741886928344,
+   238.95388658178427
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/75th": [
-   289.2872148942514,
-   289.31954344487883,
-   289.32654969333805
+   289.3219305950696,
+   289.2987522235852
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/90th": [
-   319.4910758564404,
-   319.53757356124356,
-   319.5356717085315
+   319.53057573641075,
+   319.5056716086658
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/mae": [
-   238.94744662393651,
-   238.95615991760434,
-   238.97801300134898
+   238.9741886928344,
+   238.95388658178427
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/max": [
-   339.6269831645663,
-   339.6829269721533,
-   339.6750863853271
+   339.6696724973048,
+   339.64361786538615
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/mean": [
-   238.94744662393651,
-   238.95615991760434,
-   238.97801300134898
+   238.9741886928344,
+   238.95388658178427
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/min": [
-   138.26791008330676,
-   138.22939286305538,
-   138.28093961737088
+   138.278704888364,
+   138.26415529818243
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/rmse": [
-   259.29182657024694,
-   259.3181982889536,
-   259.3268040256757
+   259.3226625654125,
+   259.3017198140116
   ],
   "levers/controllable_secondary_voltage_control_zones/setpoint_v/std": [
-   100.67953654062977,
-   100.72676705454897,
-   100.69707338397812
+   100.69548380447043,
+   100.68973128360186
   ],
-  "levers/controllable_shunts/active_ratio/10th": 0.5076923076923077,
-  "levers/controllable_shunts/active_ratio/25th": 0.5192307692307692,
-  "levers/controllable_shunts/active_ratio/50th": 0.5384615384615384,
-  "levers/controllable_shunts/active_ratio/75th": 0.5874125874125874,
-  "levers/controllable_shunts/active_ratio/90th": 0.6167832167832168,
-  "levers/controllable_shunts/active_ratio/mae": 0.5582750582750583,
-  "levers/controllable_shunts/active_ratio/max": 0.6363636363636364,
-  "levers/controllable_shunts/active_ratio/mean": 0.5582750582750583,
-  "levers/controllable_shunts/active_ratio/min": 0.5,
-  "levers/controllable_shunts/active_ratio/rmse": 0.5612187648586235,
-  "levers/controllable_shunts/active_ratio/std": 0.05740610888589627,
+  "levers/controllable_shunts/active_ratio/10th": 0.5446153846153846,
+  "levers/controllable_shunts/active_ratio/25th": 0.5538461538461539,
+  "levers/controllable_shunts/active_ratio/50th": 0.5692307692307692,
+  "levers/controllable_shunts/active_ratio/75th": 0.5846153846153845,
+  "levers/controllable_shunts/active_ratio/90th": 0.5938461538461538,
+  "levers/controllable_shunts/active_ratio/mae": 0.5692307692307692,
+  "levers/controllable_shunts/active_ratio/max": 0.6,
+  "levers/controllable_shunts/active_ratio/mean": 0.5692307692307692,
+  "levers/controllable_shunts/active_ratio/min": 0.5384615384615384,
+  "levers/controllable_shunts/active_ratio/rmse": 0.5700617634968894,
+  "levers/controllable_shunts/active_ratio/std": 0.03076923076923077,
   "levers/controllable_shunts/logit/10th": [
    -2.4592526912689205,
-   -2.632776975631714,
-   -1.7915439128875732
+   -2.643272566795349
   ],
   "levers/controllable_shunts/logit/25th": [
    -0.8698233366012573,
-   -1.0961930751800537,
-   -1.0161677598953247
+   -1.1464976072311401
   ],
   "levers/controllable_shunts/logit/50th": [
    0.6036854088306427,
-   0.343625009059906,
-   0.016529321670532227
+   0.1973622739315033
   ],
   "levers/controllable_shunts/logit/75th": [
    2.084785223007202,
-   2.144710958003998,
-   1.3635642528533936
+   1.8297677412629128
   ],
   "levers/controllable_shunts/logit/90th": [
-   2.9842535972595217,
-   3.0,
-   2.121759986877441
+   3.6572478294372566,
+   4.224725151062011
   ],
   "levers/controllable_shunts/logit/mae": [
-   1.783116038602132,
-   1.7146762257272548,
-   1.2964551210403443
+   2.223757221721686,
+   2.003383883833885
   ],
   "levers/controllable_shunts/logit/max": [
-   3.0,
-   3.0,
-   2.622536778450012
+   4.9120001792907715,
+   5.099390506744385
   ],
   "levers/controllable_shunts/logit/mean": [
-   0.3877927620823567,
-   0.339604223316366,
-   0.14903098344802856
+   0.37072742042633205,
+   0.4908046811819077
   ],
   "levers/controllable_shunts/logit/min": [
-   -3.0,
-   -2.7377328872680664,
-   -2.0288546085357666
+   -5.97509241104126,
+   -2.7377328872680664
   ],
   "levers/controllable_shunts/logit/rmse": [
-   2.0391007201611338,
-   2.0127824683344966,
-   1.5251705064222523
+   2.7961200310673733,
+   2.557019793127875
   ],
   "levers/controllable_shunts/logit/std": [
-   2.001886240683569,
-   1.9839259654383266,
-   1.5178718126484934
+   2.7714343592948847,
+   2.509474245211065
   ],
   "levers/controllable_shunts/n_activated/10th": 0.0,
   "levers/controllable_shunts/n_activated/25th": 0.0,
@@ -1762,28 +926,28 @@
   "levers/controllable_shunts/n_activated/min": 0.0,
   "levers/controllable_shunts/n_activated/rmse": 0.0,
   "levers/controllable_shunts/n_activated/std": 0.0,
-  "levers/controllable_shunts/n_active/10th": 5.4,
-  "levers/controllable_shunts/n_active/25th": 6.0,
-  "levers/controllable_shunts/n_active/50th": 7.0,
-  "levers/controllable_shunts/n_active/75th": 7.0,
-  "levers/controllable_shunts/n_active/90th": 7.0,
-  "levers/controllable_shunts/n_active/mae": 6.333333333333333,
+  "levers/controllable_shunts/n_active/10th": 6.1,
+  "levers/controllable_shunts/n_active/25th": 6.25,
+  "levers/controllable_shunts/n_active/50th": 6.5,
+  "levers/controllable_shunts/n_active/75th": 6.75,
+  "levers/controllable_shunts/n_active/90th": 6.9,
+  "levers/controllable_shunts/n_active/mae": 6.5,
   "levers/controllable_shunts/n_active/max": 7.0,
-  "levers/controllable_shunts/n_active/mean": 6.333333333333333,
-  "levers/controllable_shunts/n_active/min": 5.0,
-  "levers/controllable_shunts/n_active/rmse": 6.4031242374328485,
-  "levers/controllable_shunts/n_active/std": 0.9428090415820634,
-  "levers/controllable_shunts/n_available/10th": 10.2,
-  "levers/controllable_shunts/n_available/25th": 10.5,
-  "levers/controllable_shunts/n_available/50th": 11.0,
-  "levers/controllable_shunts/n_available/75th": 12.0,
-  "levers/controllable_shunts/n_available/90th": 12.6,
-  "levers/controllable_shunts/n_available/mae": 11.333333333333334,
+  "levers/controllable_shunts/n_active/mean": 6.5,
+  "levers/controllable_shunts/n_active/min": 6.0,
+  "levers/controllable_shunts/n_active/rmse": 6.519202405202649,
+  "levers/controllable_shunts/n_active/std": 0.5,
+  "levers/controllable_shunts/n_available/10th": 10.3,
+  "levers/controllable_shunts/n_available/25th": 10.75,
+  "levers/controllable_shunts/n_available/50th": 11.5,
+  "levers/controllable_shunts/n_available/75th": 12.25,
+  "levers/controllable_shunts/n_available/90th": 12.7,
+  "levers/controllable_shunts/n_available/mae": 11.5,
   "levers/controllable_shunts/n_available/max": 13.0,
-  "levers/controllable_shunts/n_available/mean": 11.333333333333334,
+  "levers/controllable_shunts/n_available/mean": 11.5,
   "levers/controllable_shunts/n_available/min": 10.0,
-  "levers/controllable_shunts/n_available/rmse": 11.40175425099138,
-  "levers/controllable_shunts/n_available/std": 1.247219128924647,
+  "levers/controllable_shunts/n_available/rmse": 11.597413504743201,
+  "levers/controllable_shunts/n_available/std": 1.5,
   "levers/controllable_shunts/n_changed/10th": 3.2,
   "levers/controllable_shunts/n_changed/25th": 3.5,
   "levers/controllable_shunts/n_changed/50th": 4.0,
@@ -1793,8 +957,8 @@
   "levers/controllable_shunts/n_changed/max": 5.0,
   "levers/controllable_shunts/n_changed/mean": 4.0,
   "levers/controllable_shunts/n_changed/min": 3.0,
-  "levers/controllable_shunts/n_changed/rmse": 4.08248290463863,
-  "levers/controllable_shunts/n_changed/std": 0.816496580927726,
+  "levers/controllable_shunts/n_changed/rmse": 4.123105625617661,
+  "levers/controllable_shunts/n_changed/std": 1.0,
   "levers/controllable_shunts/n_deactivated/10th": 3.2,
   "levers/controllable_shunts/n_deactivated/25th": 3.5,
   "levers/controllable_shunts/n_deactivated/50th": 4.0,
@@ -1804,7 +968,7 @@
   "levers/controllable_shunts/n_deactivated/max": 5.0,
   "levers/controllable_shunts/n_deactivated/mean": 4.0,
   "levers/controllable_shunts/n_deactivated/min": 3.0,
-  "levers/controllable_shunts/n_deactivated/rmse": 4.08248290463863,
-  "levers/controllable_shunts/n_deactivated/std": 0.816496580927726
+  "levers/controllable_shunts/n_deactivated/rmse": 4.123105625617661,
+  "levers/controllable_shunts/n_deactivated/std": 1.0
  }
 }

@@ -18,9 +18,9 @@ authors = [
 ]
 dependencies = [
     "energnn>=0.5.0",
-    "energnn-feature-store-client",
+    "energnn-feature-store-client>=0.1.0",
     "pypowsybl>=1.17.0",
-    "pypowsybl-to-energnn",
+    "pypowsybl-to-energnn>=0.1.0",
     "jax>=0.10.2",
     "numpy",
     "pandas",
@@ -33,15 +33,19 @@ dependencies = [
 [project.optional-dependencies]
 gpu = ["energnn[gpu]"]
 
+[project.urls]
+Repository = "https://github.com/energnn/tensio"
+Issues = "https://github.com/energnn/tensio/issues"
+Documentation = "https://github.com/energnn/tensio#readme"
+
 [tool.hatch.version]
 path = "src/tensio/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tensio"]
 
-[tool.uv.sources]
-pypowsybl-to-energnn = { git = "https://github.com/energnn/pypowsybl-to-energnn", branch = "element-classes" }
-energnn-feature-store-client = { git = "https://github.com/energnn/energnn-feature-store", branch = "main", subdirectory = "client" }
+[tool.hatch.build.targets.sdist]
+include = ["src", "LICENSE", "README.md", "pyproject.toml"]
 
 [dependency-groups]
 dev = [
@@ -59,6 +63,9 @@ override-dependencies = ["energnn>=0.5.0"]
 [tool.ruff]
 line-length = 127
 lint.extend-ignore = ["E203", "E701"]
+lint.select = ["E4", "E7", "E9", "F"]
+# Tests set PYTHONPATH or jax_enable_x64 before their imports, on purpose.
+lint.per-file-ignores = { "tests/*" = ["E402"] }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

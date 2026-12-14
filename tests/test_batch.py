@@ -6,22 +6,24 @@
 #
 """Tests for TensioProblemBatch and TensioProblemRay.
 
-Requires Ray (initialized once per session via the ``ray_session`` fixture).
-The batch is built with ``BATCH_SIZE`` copies of the same IEEE-118 network,
+Requires Ray. The batch is built with ``BATCH_SIZE`` copies of the same IEEE-118 network,
 which is enough to exercise collation, separation, and parallel evaluation.
+
+Every batch of the module is hosted by the two actors of its ``actor_pool`` (``conftest.py``), which hold the
+last batch made on them. The tests are therefore in the order of their batches: the partial batch, the batch of
+copies, the batch of variants, then the batch with a failing member.
 """
 
 import os
 import re
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
-import ray
 from energnn.graph import Graph, GraphStructure, HyperEdgeSet, collate_graphs
 from omegaconf import DictConfig
 
 from tensio.graphs import TensioInputStructure, TensioOutputStructure
-from tensio.training.actor import TensioProblemRay
 from tensio.training.batch import BatchInitError, TensioProblemBatch
 from tensio.training.lever_metrics import SWITCH_COUNTS, aggregate_switching_counts, member_lever_metrics
 from tensio.training.metrics import gradient_norm_metrics, merge_member_metrics, numeric_metrics
@@ -44,13 +46,12 @@ _CFG = DictConfig(
 )
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
-_PROJECT_ROOT = os.path.dirname(_TESTS_DIR)
 _NETWORK_PATH = os.path.join(_TESTS_DIR, "data", "networks", "ieee118.xiidm")
 _LINES_PATH = os.path.join(_TESTS_DIR, "data", "config", "controllable_lines.csv")
 _SHUNTS_PATH = os.path.join(_TESTS_DIR, "data", "config", "controllable_shunts.csv")
 _SECONDARY_VOLTAGE_CONTROL_PATH = os.path.join(_TESTS_DIR, "data", "config", "secondary_voltage_control_zones.csv")
 
-BATCH_SIZE = 3  # number of problem instances in the batch
+BATCH_SIZE = 2  # number of problem instances in the batch: one per actor of the pool
 
 
 class _FakeRemoteMethod:
@@ -58,39 +59,8 @@ class _FakeRemoteMethod:
         return kwargs["source"].label
 
 
-class _FakeEnv:
+class _FakeActor:
     initialize = _FakeRemoteMethod()
-
-
-# ---------------------------------------------------------------------------
-# Session-level Ray initialisation
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture(scope="session")
-def ray_session():
-    """Start a local Ray cluster for the test session if not already running."""
-    if not ray.is_initialized():
-        # Pin working_dir to the project root so Ray's uv hook can find
-        # pyproject.toml regardless of the cwd pytest was launched from
-        # (PyCharm uses tests/ as cwd). Excludes skip huge data/output dirs.
-        ray.init(
-            ignore_reinit_error=True,
-            num_cpus=BATCH_SIZE + N_VARIANTS + 1,
-            runtime_env={
-                "working_dir": _PROJECT_ROOT,
-                "excludes": [
-                    "/data/",
-                    "/scripts/*/outputs/",
-                    "/.pytest_cache/",
-                    "/.ruff_cache/",
-                    "/src/*.egg-info/",
-                ],
-            },
-        )
-    yield
-    # Ray is shut down automatically at process exit; no explicit shutdown here
-    # to avoid breaking other tests that may still need the cluster.
 
 
 # ---------------------------------------------------------------------------
@@ -99,12 +69,11 @@ def ray_session():
 
 
 @pytest.fixture(scope="module")
-def batch(ray_session) -> TensioProblemBatch:
+def batch(actor_pool) -> TensioProblemBatch:
     """Create a TensioProblemBatch from BATCH_SIZE copies of the IEEE-118 network."""
-    envs = [TensioProblemRay.remote() for _ in range(BATCH_SIZE)]
     sources = [FileSource(_NETWORK_PATH, _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG)
                for _ in range(BATCH_SIZE)]
-    return TensioProblemBatch.create(envs, sources, context_metrics=True)
+    return TensioProblemBatch.create(sources, actor_pool, context_metrics=True)
 
 
 @pytest.fixture(scope="module")
@@ -330,6 +299,23 @@ def test_batch_context_metrics_are_configurable():
     np.testing.assert_allclose(metrics["nodes/value/mean"], [1.5, 3.5])
 
 
+def test_partial_batch_fewer_instances_than_actors(actor_pool):
+    """A final batch smaller than the actor pool must only touch the initialised actors. Regression for
+    the eval-path AttributeError: 'NoneType' object has no attribute 'current_shape' — get_context on an
+    uninitialised tail actor returns None and broke collation."""
+    n_instances = actor_pool.max_actors - 1  # one actor more, which nothing was loaded into yet
+    sources = [FileSource(_NETWORK_PATH, _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG)
+               for _ in range(n_instances)]
+
+    batch = TensioProblemBatch.create(sources, actor_pool)
+
+    assert len(batch.actors) == n_instances  # the batch keeps only the initialised actors
+    ctx, _ = batch.get_context()
+    assert ctx is not None
+    scores, _ = batch.get_score(decision=batch.get_zero_decision()[0])
+    assert len(scores) == n_instances
+
+
 def test_gradient_metrics_numeric_on_retreat(batch, zero_decision):
     """A retreated gradient must not leak a non-numeric leaf into the batch metrics.
 
@@ -359,24 +345,6 @@ def test_gradient_metrics_numeric_on_retreat(batch, zero_decision):
     assert any("retreat" in k for k in flat), f"expected a retreat flag in metrics, got {list(flat)}"
 
 
-def test_partial_batch_fewer_instances_than_envs(ray_session):
-    """A final batch smaller than the actor pool must only touch the initialised actors. Regression for
-    the eval-path AttributeError: 'NoneType' object has no attribute 'current_shape' — get_context on an
-    uninitialised tail actor returns None and broke collation."""
-    n_instances = 1
-    envs = [TensioProblemRay.remote() for _ in range(n_instances + 1)]  # one extra, deliberately uninitialised
-    sources = [FileSource(_NETWORK_PATH, _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG)
-               for _ in range(n_instances)]
-
-    batch = TensioProblemBatch.create(envs, sources)
-
-    assert len(batch.envs) == n_instances  # the batch keeps only the initialised actors
-    ctx, _ = batch.get_context()
-    assert ctx is not None
-    scores, _ = batch.get_score(decision=batch.get_zero_decision()[0])
-    assert len(scores) == n_instances
-
-
 # ---------------------------------------------------------------------------
 # create
 # ---------------------------------------------------------------------------
@@ -386,8 +354,8 @@ class TestCreate:
     def test_returns_tensio_problem_batch(self, batch):
         assert isinstance(batch, TensioProblemBatch)
 
-    def test_has_batch_size_envs(self, batch):
-        assert len(batch.envs) == BATCH_SIZE
+    def test_has_batch_size_actors(self, batch):
+        assert len(batch.actors) == BATCH_SIZE
 
     def test_context_is_jax_graph(self, batch):
         assert isinstance(batch.context, Graph)
@@ -537,20 +505,19 @@ class TestStructureProperties:
 
 # ---------------------------------------------------------------------------
 # Heterogeneous-network batch
-# Three variants of the IEEE-118 network with *different* numbers of
+# Two variants of the IEEE-118 network with *different* numbers of
 # controllable objects, so context/decision shapes differ across instances.
 # This exercises the shape-normalisation and padding code paths in
 # create.
 # ---------------------------------------------------------------------------
 
-N_VARIANTS = 3  # must match the number of tuples in ieee118_variant_data
+N_VARIANTS = 2  # must match the number of tuples in ieee118_variant_data
 
 
 @pytest.fixture(scope="module")
-def batch_mixed(ray_session, ieee118_variant_data) -> TensioProblemBatch:
-    """TensioProblemBatch built from three different IEEE-118 variants."""
-    envs = [TensioProblemRay.remote() for _ in range(N_VARIANTS)]
-    return TensioProblemBatch.create(envs, [FileSource(*data) for data in ieee118_variant_data])
+def batch_mixed(actor_pool, ieee118_variant_data) -> TensioProblemBatch:
+    """TensioProblemBatch built from two different IEEE-118 variants."""
+    return TensioProblemBatch.create([FileSource(*data) for data in ieee118_variant_data], actor_pool)
 
 
 @pytest.fixture(scope="module")
@@ -563,8 +530,8 @@ class TestCreateMixed:
     def test_returns_tensio_problem_batch(self, batch_mixed):
         assert isinstance(batch_mixed, TensioProblemBatch)
 
-    def test_has_n_variants_envs(self, batch_mixed):
-        assert len(batch_mixed.envs) == N_VARIANTS
+    def test_has_n_variants_actors(self, batch_mixed):
+        assert len(batch_mixed.actors) == N_VARIANTS
 
     def test_context_is_batched_jax_graph(self, batch_mixed):
         assert isinstance(batch_mixed.context, Graph)
@@ -589,40 +556,6 @@ class TestCreateMixed:
         assert batch_mixed.zero_decision.hyper_edge_sets["controllable_lines"].n_obj == 4
 
 
-class TestCreateFailures:
-    def test_every_member_failing_raises_with_the_reasons(self, monkeypatch, caplog):
-        monkeypatch.setattr(
-            "tensio.training.batch.ray.get",
-            lambda refs: [
-                InitResult(False, "case-a", "ConnectionError", "feature store unreachable"),
-                InitResult(False, "case-b", "TimeoutError", "request timed out"),
-            ],
-        )
-        fs_cfg = {"_target_": "fake.FeatureStoreClient"}
-        sources = [FeatureStoreSource({"name": n, "config_id": "cfg", "code_version": 1, "storage_path": f"{n}.zip"},
-                                      fs_cfg) for n in ("case-a", "case-b")]
-        with caplog.at_level("WARNING", logger="tensio"), pytest.raises(BatchInitError) as error:
-            TensioProblemBatch.create([_FakeEnv(), _FakeEnv()], sources)
-        assert "2/2 batch member(s) failed to load" in caplog.text
-        assert "ConnectionError=1" in str(error.value) and "TimeoutError=1" in str(error.value)
-
-    def test_a_failing_member_is_dropped_and_named(self, ray_session):
-        """A source that cannot load drops its member; the others make the batch, in order."""
-        # num_cpus=0: the module's fixtures keep their actors, and every CPU of the session, for the module
-        envs = [TensioProblemRay.options(num_cpus=0).remote() for _ in range(2)]
-        sources = [FileSource(_NETWORK_PATH, _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG, name="good"),
-                   FileSource("/does/not/exist.xiidm", _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG,
-                              name="missing")]
-        try:
-            batch = TensioProblemBatch.create(envs, sources)
-            assert batch.names == ["good"]
-            assert [f.name for f in batch.failures] == ["missing"]
-            assert len(batch.envs) == 1
-        finally:
-            for env in envs:
-                ray.kill(env)
-
-
 class TestGetScoreMixed:
     def test_returns_n_variants_scores(self, batch_mixed, zero_decision_mixed):
         scores, _ = batch_mixed.get_score(decision=zero_decision_mixed)
@@ -644,3 +577,31 @@ class TestGetScoreMixed:
     def test_with_metrics_produces_per_instance_lists(self, batch_mixed, zero_decision_mixed):
         _, metrics = batch_mixed.get_score(decision=zero_decision_mixed, step_with_metrics=True)
         _assert_per_member_lists(metrics, N_VARIANTS)
+
+
+class TestCreateFailures:
+    def test_every_member_failing_raises_with_the_reasons(self, monkeypatch, caplog):
+        monkeypatch.setattr(
+            "tensio.training.batch.ray.get",
+            lambda refs: [
+                InitResult(False, "case-a", "ConnectionError", "feature store unreachable"),
+                InitResult(False, "case-b", "TimeoutError", "request timed out"),
+            ],
+        )
+        fs_cfg = {"_target_": "fake.FeatureStoreClient"}
+        sources = [FeatureStoreSource({"name": n, "config_id": "cfg", "code_version": 1, "storage_path": f"{n}.zip"},
+                                      fs_cfg) for n in ("case-a", "case-b")]
+        with caplog.at_level("WARNING", logger="tensio"), pytest.raises(BatchInitError) as error:
+            TensioProblemBatch.create(sources, SimpleNamespace(actors=[_FakeActor(), _FakeActor()], max_actors=2))
+        assert "2/2 batch member(s) failed to load" in caplog.text
+        assert "ConnectionError=1" in str(error.value) and "TimeoutError=1" in str(error.value)
+
+    def test_a_failing_member_is_dropped_and_named(self, actor_pool):
+        """A source that cannot load drops its member; the others make the batch, in order."""
+        sources = [FileSource(_NETWORK_PATH, _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG, name="good"),
+                   FileSource("/does/not/exist.xiidm", _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG,
+                              name="missing")]
+        batch = TensioProblemBatch.create(sources, actor_pool)
+        assert batch.names == ["good"]
+        assert [f.name for f in batch.failures] == ["missing"]
+        assert len(batch.actors) == 1

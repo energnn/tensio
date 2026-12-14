@@ -319,7 +319,8 @@ class Loss:
         """``(v, i1, i2, p1, p2)`` at the solved state, branches as lines then 2WTs: the inputs of
         :func:`~tensio.process.objective.loss.tensio_loss`, aligned with :meth:`loss_constants`."""
         v, lines, twt = self.read_outputs(network)
-        cat = lambda a: np.concatenate([lines[a].to_numpy(), twt[a].to_numpy()])
+        def cat(a):
+            return np.concatenate([lines[a].to_numpy(), twt[a].to_numpy()])
         return v, cat("i1"), cat("i2"), cat("p1"), cat("p2")
 
     def loss_constants(self) -> dict:
