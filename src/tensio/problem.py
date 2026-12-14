@@ -154,27 +154,22 @@ class TensioProblem(TensioGraphs, Problem):
 
     @classmethod
     def load(cls, *, path: str) -> "TensioProblem":
-        """Load an instance written by :meth:`save` (the ``.zip`` archive or its unpacked directory:
-        :func:`~tensio.problem_io.read_instance`).
+        """Load an instance written by :meth:`save` (:func:`~tensio.problem_io.read_instance`).
 
-        :raises ValueError: If the on-disk code version is neither :data:`~tensio.problem_io.CODE_VERSION` nor
-            an earlier one that is still read.
+        :raises ValueError: If the on-disk code version is not one that is read.
         """
         process, context, metadata = read_instance(path)
         return cls(process=process, context=context, zero_decision=build_zero_decision(context), metadata=metadata)
 
     @staticmethod
     def read_metadata(*, path: str) -> dict:
-        """The ``metadata.json`` of a saved instance, without loading it (:func:`~tensio.problem_io.read_metadata`):
-        format version, tensio version, creation date, network file, number of levers per family and the
-        feature-store metadata if attached. From a ``.zip``, only that member is read."""
+        """The ``metadata.json`` of a saved instance, without loading it
+        (:func:`~tensio.problem_io.read_metadata`)."""
         return read_metadata(path)
 
     def save(self, *, path: str, iidm_format: str = "BIIDM") -> None:
         """Write this instance at *path* (:func:`~tensio.problem_io.write_instance`): a ``.zip`` archive when
-        *path* ends in ``.zip``, else its unpacked directory. It holds ``metadata.json`` (:meth:`read_metadata`),
-        the prepared network (``"BIIDM"`` by default, ``"JIIDM"`` or ``"XIIDM"``) and the objective, the lever
-        families and the context."""
+        *path* ends in ``.zip``, else a directory."""
         write_instance(path, process=self.process, context=self.context, metadata=self.metadata,
                        iidm_format=iidm_format)
 

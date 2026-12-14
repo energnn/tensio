@@ -118,9 +118,7 @@ def _assert_context_equal(a, b) -> None:
 
 
 def _to_former_layout(out, state: dict, code_version: int, problem_metadata: dict | None = None) -> None:
-    """Turn the unpacked instance *out* (saved as JIIDM) into the layout of the versions before 4: the format
-    description in the state, a gzipped network, and a ``metadata.json`` that is the raw feature-store
-    metadata, there only when attached."""
+    """Turn the directory instance *out* (saved as JIIDM) into the layout of the versions before 4."""
     import gzip
     import shutil
 
@@ -137,9 +135,7 @@ def _to_former_layout(out, state: dict, code_version: int, problem_metadata: dic
 
 
 def test_save_as_zip_with_readable_metadata(ieee118_problem: TensioProblem, tmp_path) -> None:
-    """A path ending in .zip gives the archive: metadata.json, the network as binary IIDM and the state at
-    its root. The metadata is read from it alone, with the standard library or with read_metadata, and the
-    archive loads back as the same problem."""
+    """A path ending in .zip gives the archive; its metadata is readable alone and it loads back."""
     ctx0, _ = ieee118_problem.get_context()
     ieee118_problem.set_metadata(name="instance_a", config_id="cfg", filter_tags={"region": "north"})
     try:
@@ -177,8 +173,7 @@ def test_read_metadata_does_not_load_the_instance(ieee118_problem: TensioProblem
 
 
 def test_load_reads_version_3(ieee118_problem: TensioProblem, tmp_path) -> None:
-    """A version 3 instance (same content, former layout, here zipped as the feature store stores it) loads
-    as it is, and its metadata is read with the keys of the current one."""
+    """A version 3 instance (former layout, zipped) loads, and its metadata has the current keys."""
     import shutil
 
     ctx0, _ = ieee118_problem.get_context()
