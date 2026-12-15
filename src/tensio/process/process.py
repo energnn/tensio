@@ -4,6 +4,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
+import logging
 import time
 
 import pypowsybl.network as pn
@@ -21,6 +22,8 @@ from .objective.levers import (
 from .objective.loss import Loss
 from .objective.metrics import count_violations
 from .objective.score import decision_score, ensure_solved, inject_decision
+
+logger = logging.getLogger("tensio")
 
 
 class TensioProcess:
@@ -156,7 +159,7 @@ class TensioProcess:
 
         :func:`~tensio.process.objective.gradient.decision_gradient` raises when the load flow at *decision*
         diverges; that becomes the retreat toward the zero decision, ``retreat_scale·decision`` — the one
-        divergence path the descent and the trainer share.
+        divergence path the descent and the trainer share. What failed is logged as a warning at every step.
 
         With ``step_with_metrics=True``, ``info["compute_gradient"]`` holds ``timings/gradient``, the seconds
         the gradient took, or, for a retreat, ``retreat`` (``True``) and ``error``, the message of what failed;
@@ -167,7 +170,9 @@ class TensioProcess:
             gradient = decision_gradient(self, decision)
         except Exception as exc:  # noqa: BLE001 - any failure at this decision becomes the retreat
             gradient = retreat_gradient(decision, scale=self.retreat_scale)
-            info = {"retreat": True, "error": f"{type(exc).__name__}: {exc}"}
+            error = f"{type(exc).__name__}: {exc}"
+            logger.warning("gradient failed, retreating toward the zero decision: %s", error)
+            info = {"retreat": True, "error": error}
         else:
             info = {"timings": {"gradient": time.perf_counter() - t0}}
         return gradient, {"compute_gradient": info} if step_with_metrics else {}

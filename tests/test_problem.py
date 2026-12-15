@@ -343,6 +343,17 @@ def test_create_with_id_lists_and_partial_cfg():
     _assert_score_and_gradient(problem)
 
 
+def test_levers_from_csv(tmp_path):
+    """A path gives its family's table, a path left out the family's default; cfg gives the parameters."""
+    path = tmp_path / "shunts.csv"
+    path.write_text("shunt_id;region\nB34-C;R1\nB37-S;R1\n")
+    levers = Levers.from_csv({"controllable_shunts": {"beta": 2.0}}, shunts_path=str(path))
+    assert list(levers.controllable_shunts["shunt_id"]) == ["B34-C", "B37-S"]
+    assert levers.controllable_lines is False
+    assert levers.controllable_secondary_voltage_control_zones is True and levers.controllable_generators is True
+    assert levers._parameters["controllable_shunts"]["beta"] == 2.0
+
+
 def test_create_without_any_lever():
     """Every family switched off: a problem that still scores, with an empty decision."""
     problem = TensioProblem.create(

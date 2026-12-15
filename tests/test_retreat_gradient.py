@@ -81,6 +81,15 @@ def test_retreat_on_divergence_returns_scaled_offset_to_zero(problem, diverge):
         np.testing.assert_allclose(np.asarray(grad.hyper_edge_sets[key].feature_array), expected, rtol=1e-6)
 
 
+def test_gradient_failure_is_logged_without_metrics(problem, diverge, caplog):
+    """A failed gradient leaves a trace on a step that collects no metrics too."""
+    dec = _perturbed_decision(problem)
+    diverge()
+    with caplog.at_level("WARNING", logger="tensio"):
+        problem.get_gradient(decision=dec)
+    assert str(_DIVERGE) in caplog.text
+
+
 def test_gradient_info_has_timings(problem):
     """On a converged decision get_gradient reports its duration and no retreat flag."""
     zero, _ = problem.get_zero_decision()

@@ -187,6 +187,27 @@ class Levers:
         return levers
 
     @classmethod
+    def from_csv(
+        cls,
+        cfg: Mapping | None = None,
+        *,
+        shunts_path: str | None = None,
+        lines_path: str | None = None,
+        secondary_voltage_control_path: str | None = None,
+        generators_path: str | None = None,
+    ) -> "Levers":
+        """The levers listed in semicolon-separated CSV files, with the parameters of *cfg*
+        (:meth:`from_config`). Each file is the table its family takes as a selection (see the class); a path
+        left to ``None`` takes the family's default."""
+        paths = {
+            ControllableShunts.key: shunts_path,
+            ControllableLines.key: lines_path,
+            ControllableSecondaryVoltageControlZones.key: secondary_voltage_control_path,
+            ControllableGenerators.key: generators_path,
+        }
+        return cls.from_config(cfg, **{key: pd.read_csv(path, sep=";") for key, path in paths.items() if path is not None})
+
+    @classmethod
     def from_families(cls, controllable_shunts: ControllableShunts, controllable_lines: ControllableLines,
                       controllable_secondary_voltage_control_zones: ControllableSecondaryVoltageControlZones,
                       controllable_generators: ControllableGenerators) -> "Levers":

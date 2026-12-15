@@ -84,13 +84,16 @@ class TensioProblem(TensioGraphs, Problem):
         :param config_id: Identifier of the build configuration that generated this instance.
         :param filter_tags: Tags used to select this instance into datasets (e.g. date, region).
         :returns: A fully initialised :class:`TensioProblem`.
+        :raises ValueError: If *config_id* or *filter_tags* is given without a *name*.
 
         Both are descriptions: they are bound to the network here and left untouched, so the same ones
-        can create several problems. Reading the network and the lever lists from files is the caller's:
-        ``pypowsybl.network.load``, and a table read from a CSV is a selection :class:`~tensio.process.Levers`
-        takes. A config file's sections map onto them with
+        can create several problems. Reading the network from a file is the caller's
+        (``pypowsybl.network.load``); lever lists in CSV files are read by
+        :meth:`Levers.from_csv <tensio.process.Levers.from_csv>`. A config file's sections map onto them with
         :meth:`Levers.from_config <tensio.process.Levers.from_config>` and ``Loss(**cfg["loss"])``.
         """
+        if name is None and (config_id or filter_tags):
+            raise ValueError("config_id and filter_tags describe a named instance: give a name too.")
         process = TensioProcess.build(network=network, levers=levers, loss=loss)
         context = process.extract_context()
         problem = cls(process=process, context=context, zero_decision=build_zero_decision(context))

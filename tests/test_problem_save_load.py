@@ -171,6 +171,12 @@ def test_problem_without_name_has_no_metadata(ieee118_problem: TensioProblem) ->
         ieee118_problem.get_metadata()
 
 
+@pytest.mark.parametrize("kwargs", [{"config_id": "cfg"}, {"filter_tags": {"region": "north"}}])
+def test_create_refuses_metadata_without_a_name(kwargs) -> None:
+    with pytest.raises(ValueError, match="give a name"):
+        TensioProblem.create(pn.create_ieee14(), **kwargs)
+
+
 def test_read_metadata_does_not_load_the_instance(ieee118_problem: TensioProblem, tmp_path, monkeypatch) -> None:
     out = tmp_path / "instance.zip"
     ieee118_problem.save(path=str(out))
