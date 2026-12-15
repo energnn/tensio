@@ -27,7 +27,7 @@ from energnn.graph import Graph
 from omegaconf import DictConfig
 
 from tensio.training.batch import TensioProblemBatch
-from tensio.training.sources import FileSource
+from tests.from_files import file_source
 
 _CFG = DictConfig({
     "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 0.2},
@@ -68,7 +68,7 @@ def batch(actor_pool, tmp_path_factory) -> TensioProblemBatch:
          os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),
          os.path.join(_IEEE300_CFG_DIR, "secondary_voltage_control_zones.csv"), _CFG),
     ]
-    return TensioProblemBatch.create([FileSource(*member) for member in members], actor_pool)
+    return TensioProblemBatch.create([file_source(*member) for member in members], actor_pool)
 
 
 @pytest.fixture(scope="module")

@@ -107,7 +107,7 @@ class Loss:
 
     ``score = λ_i·(line + twt current overload) + λ_v·bus voltage dead-band + λ_j·(line + twt Joule losses)``,
     its terms defined once above (shared with the gradient). Lower is better. With
-    ``get_info=True`` it also returns the per-term breakdown and the monitoring metrics (violation counts,
+    ``step_with_metrics=True`` it also returns the per-term breakdown and the monitoring metrics (violation counts,
     extreme values, total losses: :func:`~tensio.process.objective.metrics.monitoring_metrics`) of the same load flow.
     """
 
@@ -240,7 +240,7 @@ class Loss:
     def __call__(
         self,
         network: pn.Network,
-        get_info: bool = False,
+        step_with_metrics: bool = False,
         precomputed_converged: bool | None = None,
         report_node=None
     ) -> tuple[float, dict]:
@@ -248,7 +248,7 @@ class Loss:
 
         Args:
             network:               Network to evaluate (mutated in-place by the load-flow).
-            get_info:              If True, return a populated info dict; otherwise return ``{}``.
+            step_with_metrics:     If True, return a populated info dict; otherwise return ``{}``.
             precomputed_converged: If not None, skip the load-flow entirely and use this
                                    convergence flag (caller has already run an LF, e.g.
                                    via the async path, and set the working variant).
@@ -256,7 +256,7 @@ class Loss:
                 trace (outer-loop / Newton-Raphson messages), e.g. to diagnose divergence.
 
         Returns:
-            ``(score, infos)`` where ``infos`` contains (when ``get_info=True``):
+            ``(score, infos)`` where ``infos`` contains (when ``step_with_metrics=True``):
             ``converged``, ``score``, per-term scores, and ``"other"`` with
             raw physical monitoring metrics.
         """
@@ -281,7 +281,7 @@ class Loss:
             + self.lambda_j * (terms["line_joule_score"] + terms["twt_joule_score"])
         )
 
-        if get_info:
+        if step_with_metrics:
             from .metrics import monitoring_metrics  # it imports this module's terms
 
             infos = {

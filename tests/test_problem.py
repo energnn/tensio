@@ -18,6 +18,7 @@ from omegaconf import DictConfig
 from tensio.graphs import TensioInputStructure, TensioOutputStructure, build_zero_decision
 from tensio.problem import TensioProblem
 from tensio.process import Levers, Loss
+from tests.from_files import problem_from_files
 
 _CFG = DictConfig(
     {
@@ -49,7 +50,7 @@ _DECISION_HYPER_EDGE_SETS = frozenset(
 
 @pytest.fixture(scope="module")
 def problem() -> TensioProblem:
-    problem = TensioProblem.create_from_path(
+    problem = problem_from_files(
         network_path=_NETWORK_PATH,
         lines_path=_LINES_PATH,
         shunts_path=_SHUNTS_PATH,
@@ -290,7 +291,7 @@ def _assert_score_and_gradient(problem: TensioProblem) -> None:
     decision, _ = problem.get_zero_decision()
     score, _ = problem.get_score(decision=decision)
     assert np.isfinite(score)
-    gradient, info = problem.get_gradient(decision=decision)
+    gradient, info = problem.get_gradient(decision=decision, step_with_metrics=True)
     assert not info["compute_gradient"].get("retreat"), info
     for key in _DECISION_HYPER_EDGE_SETS:
         assert gradient.hyper_edge_sets[key].feature_array.shape == decision.hyper_edge_sets[key].feature_array.shape
@@ -318,19 +319,6 @@ def test_create_from_network_only():
     _assert_score_and_gradient(problem)
 
 
-def test_create_matches_create_from_path(problem: TensioProblem):
-    """The CSV tables given in memory build the same problem as their paths."""
-    created = TensioProblem.create(
-        pn.load(_NETWORK_PATH),
-        levers=_csv_levers(),
-        loss=Loss(**_CFG.loss),
-    )
-    assert _n_levers(created) == _n_levers(problem)
-    decision, _ = created.get_zero_decision()
-    reference, _ = problem.get_zero_decision()
-    assert created.get_score(decision=decision)[0] == pytest.approx(problem.get_score(decision=reference)[0])
-
-
 def test_create_with_id_lists_and_partial_cfg():
     """Levers picked by id, and a cfg holding a single key: the rest takes the defaults."""
     lines = pd.read_csv(_LINES_PATH, sep=";")["line_id"].tolist()
@@ -353,6 +341,17 @@ def test_create_with_id_lists_and_partial_cfg():
     assert problem.process.controllable_generators.beta == 4.0
     assert problem.process.loss.lambda_j == 0.01
     _assert_score_and_gradient(problem)
+
+
+def test_levers_from_csv(tmp_path):
+    """A path gives its family's table, a path left out the family's default; cfg gives the parameters."""
+    path = tmp_path / "shunts.csv"
+    path.write_text("shunt_id;region\nB34-C;R1\nB37-S;R1\n")
+    levers = Levers.from_csv({"controllable_shunts": {"beta": 2.0}}, shunts_path=str(path))
+    assert list(levers.controllable_shunts["shunt_id"]) == ["B34-C", "B37-S"]
+    assert levers.controllable_lines is False
+    assert levers.controllable_secondary_voltage_control_zones is True and levers.controllable_generators is True
+    assert levers._parameters["controllable_shunts"]["beta"] == 2.0
 
 
 def test_create_without_any_lever():
@@ -393,7 +392,7 @@ def _line_gradient(problem: TensioProblem, line_id: str, delta: float) -> float:
     values = np.asarray(decision.hyper_edge_sets[lines.key].feature_array).copy()
     values[i, 0] = delta
     decision.hyper_edge_sets[lines.key].feature_array = values
-    gradient, info = problem.get_gradient(decision=decision)
+    gradient, info = problem.get_gradient(decision=decision, step_with_metrics=True)
     assert not info["compute_gradient"].get("retreat"), info
     return float(np.asarray(gradient.hyper_edge_sets[lines.key].feature_array)[i, 0])
 
@@ -487,7 +486,7 @@ def test_generator_setpoint_gradient_matches_finite_difference():
     network.remove_extensions("secondaryVoltageControl", network.id)
     problem = TensioProblem.create(network, levers=Levers(False, False, False), loss=Loss(lambda_j=0.0))
     key, zero = "controllable_generators", problem.get_zero_decision()[0]
-    gradient, info = problem.get_gradient(decision=zero)
+    gradient, info = problem.get_gradient(decision=zero, step_with_metrics=True)
     assert not info["compute_gradient"].get("retreat"), info
     gradient = np.asarray(gradient.hyper_edge_sets[key].feature_array)[:, 0]
 

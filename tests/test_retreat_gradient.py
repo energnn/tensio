@@ -24,6 +24,7 @@ from omegaconf import DictConfig
 
 from tensio.problem import TensioProblem
 from tensio.process import process as process_module
+from tests.from_files import problem_from_files
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _NETWORK_PATH = os.path.join(_TESTS_DIR, "data", "networks", "ieee118.xiidm")
@@ -41,7 +42,7 @@ _DIVERGE = RuntimeError("AC load flow diverged at the injected decision")
 
 @pytest.fixture(scope="module")
 def problem() -> TensioProblem:
-    return TensioProblem.create_from_path(network_path=_NETWORK_PATH, lines_path=_LINES_PATH,
+    return problem_from_files(network_path=_NETWORK_PATH, lines_path=_LINES_PATH,
                                 shunts_path=_SHUNTS_PATH, secondary_voltage_control_path=_SECONDARY_VOLTAGE_CONTROL_PATH,
                                 cfg=_CFG)
 
@@ -70,13 +71,23 @@ def test_retreat_on_divergence_returns_scaled_offset_to_zero(problem, diverge):
     dec = _perturbed_decision(problem)
     zero, _ = problem.get_zero_decision()
     diverge()
-    grad, info = problem.get_gradient(decision=dec)
+    grad, info = problem.get_gradient(decision=dec, step_with_metrics=True)
 
     assert info["compute_gradient"]["retreat"] is True
+    assert problem.get_gradient(decision=dec)[1] == {}  # the metrics only on a step that collects them
     for key in grad.hyper_edge_sets:
         expected = 0.01 * (np.asarray(dec.hyper_edge_sets[key].feature_array)
                            - np.asarray(zero.hyper_edge_sets[key].feature_array))
         np.testing.assert_allclose(np.asarray(grad.hyper_edge_sets[key].feature_array), expected, rtol=1e-6)
+
+
+def test_gradient_failure_is_logged_without_metrics(problem, diverge, caplog):
+    """A failed gradient leaves a trace on a step that collects no metrics too."""
+    dec = _perturbed_decision(problem)
+    diverge()
+    with caplog.at_level("WARNING", logger="tensio"):
+        problem.get_gradient(decision=dec)
+    assert str(_DIVERGE) in caplog.text
 
 
 def test_gradient_info_has_timings(problem):

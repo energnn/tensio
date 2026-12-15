@@ -34,7 +34,8 @@ logger = logging.getLogger("tensio")
 
 LeverSelection = bool | Sequence[str] | pd.DataFrame
 
-_FAMILIES = (ControllableShunts, ControllableLines, ControllableSecondaryVoltageControlZones, ControllableGenerators)
+#: The lever families, in decision order.
+FAMILIES = (ControllableShunts, ControllableLines, ControllableSecondaryVoltageControlZones, ControllableGenerators)
 
 
 def _lever_table(selection: LeverSelection, id_column: str) -> pd.DataFrame:
@@ -177,13 +178,34 @@ class Levers:
         is gone, ``max_logit`` bounds the logits instead)."""
         levers = cls(controllable_shunts, controllable_lines, controllable_secondary_voltage_control_zones,
                      controllable_generators)
-        for family in _FAMILIES:
+        for family in FAMILIES:
             section = dict((cfg or {}).get(family.key) or {})
             if section.pop("alpha_reg", None) is not None:
                 logger.warning("%s: 'alpha_reg' is ignored, the prior it weighed was removed (the logits are "
                                "bounded by 'max_logit' instead). Drop it from the config.", family.key)
             levers._parameters[family.key].update(section)
         return levers
+
+    @classmethod
+    def from_csv(
+        cls,
+        cfg: Mapping | None = None,
+        *,
+        shunts_path: str | None = None,
+        lines_path: str | None = None,
+        secondary_voltage_control_path: str | None = None,
+        generators_path: str | None = None,
+    ) -> "Levers":
+        """The levers listed in semicolon-separated CSV files, with the parameters of *cfg*
+        (:meth:`from_config`). Each file is the table its family takes as a selection (see the class); a path
+        left to ``None`` takes the family's default."""
+        paths = {
+            ControllableShunts.key: shunts_path,
+            ControllableLines.key: lines_path,
+            ControllableSecondaryVoltageControlZones.key: secondary_voltage_control_path,
+            ControllableGenerators.key: generators_path,
+        }
+        return cls.from_config(cfg, **{key: pd.read_csv(path, sep=";") for key, path in paths.items() if path is not None})
 
     @classmethod
     def from_families(cls, controllable_shunts: ControllableShunts, controllable_lines: ControllableLines,

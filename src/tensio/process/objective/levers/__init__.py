@@ -6,7 +6,8 @@
 #
 """The four lever families a decision acts on — shunt compensators, lines, secondary voltage control
 zones and generator voltage setpoints, one module each, plus what the on/off ones share (:mod:`.binary`) — and :class:`Levers`, which holds
-them all: what a problem is created with. Binding them to a network prepares it (:mod:`.preparation`).
+them all: what a problem is created with. Binding them to a network prepares it (:mod:`.preparation`);
+:mod:`.metrics` summarises what a decision does to them.
 
 A decision holds one delta δ per lever, in the hyper-edge set named by the family's ``key``. Each family
 maps δ to its physical action (``inject_decision``) and gives the gradient its relaxation
@@ -19,13 +20,11 @@ A family's ``key`` names it everywhere: its decision hyper-edge set, its ``probl
 Renaming any of these changes the saved format: bump :data:`tensio.problem_io.CODE_VERSION`.
 """
 from .generators import ControllableGenerators
-from .levers import Levers, LeverSelection
+from .levers import FAMILIES, Levers, LeverSelection
 from .lines import ControllableLines
 from .secondary_voltage_control import ControllableSecondaryVoltageControlZones
 from .shunts import ControllableShunts
 
 #: The lever families, in decision order.
-FAMILIES = (ControllableShunts, ControllableLines, ControllableSecondaryVoltageControlZones, ControllableGenerators)
-
 __all__ = ["FAMILIES", "ControllableGenerators", "ControllableLines", "ControllableSecondaryVoltageControlZones", "ControllableShunts",
            "LeverSelection", "Levers"]

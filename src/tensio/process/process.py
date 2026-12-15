@@ -4,10 +4,9 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
+import logging
 import time
-from collections.abc import Mapping
 
-import pandas as pd
 import pypowsybl.network as pn
 from energnn.graph import Graph
 
@@ -20,9 +19,11 @@ from .objective.levers import (
     ControllableShunts,
     Levers,
 )
-from .objective.loss import Loss, loss_section
+from .objective.loss import Loss
 from .objective.metrics import count_violations
 from .objective.score import decision_score, ensure_solved, inject_decision
+
+logger = logging.getLogger("tensio")
 
 
 class TensioProcess:
@@ -124,51 +125,6 @@ class TensioProcess:
         levers = (Levers() if levers is None else levers).bound(network)
         return cls(network=network, levers=levers, loss=(Loss() if loss is None else loss).bound(network))
 
-    @classmethod
-    def build_from_files(
-        cls,
-        *,
-        network_path: str,
-        lines_path: str | None = None,
-        shunts_path: str | None = None,
-        secondary_voltage_control_path: str | None = None,
-        generators_path: str | None = None,
-        cfg: Mapping | None = None,
-    ) -> "TensioProcess":
-        """Build a TensioProcess from on-disk files: :meth:`build` on the loaded network, with the levers
-        and the loss described by the CSVs and a config.
-
-        Args:
-            network_path: Path to the network file (any format supported by pypowsybl).
-            lines_path:     CSV (semicolon-separated) listing the controllable lines (experimental, see
-                            :class:`Levers`).
-            shunts_path:    CSV (semicolon-separated) listing the controllable shunts.
-            secondary_voltage_control_path: CSV (semicolon-separated) listing the secondary voltage control zones.
-            generators_path: CSV (semicolon-separated) listing the controllable generators (``generator_id``).
-            cfg:          Optional mapping (a plain ``dict``, an OmegaConf config, ...) with any of the
-                          sections ``controllable_shunts``, ``controllable_lines``,
-                          ``controllable_secondary_voltage_control_zones``, ``controllable_generators``
-                          (:meth:`Levers.from_config`) and ``loss`` (keyword arguments of :class:`Loss`: selection filters and
-                          weights). A missing section or key takes its default.
-
-        A path left to ``None`` takes the family's default (:class:`Levers`: every element the network has,
-        and no line).
-
-        Returns:
-            A fully initialised :class:`TensioProcess`.
-        """
-        def read(path: str | None, default: bool = True) -> "pd.DataFrame | bool":
-            return default if path is None else pd.read_csv(path, sep=";")
-
-        levers = Levers.from_config(
-            cfg,
-            controllable_shunts=read(shunts_path),
-            controllable_lines=read(lines_path, default=False),
-            controllable_secondary_voltage_control_zones=read(secondary_voltage_control_path),
-            controllable_generators=read(generators_path),
-        )
-        return cls.build(network=pn.load(network_path), levers=levers, loss=Loss(**loss_section(cfg)))
-
     def extract_context(self) -> Graph:
         """Convert the current network state into a Graph context for the GNN."""
         try:
@@ -185,9 +141,9 @@ class TensioProcess:
             # writes the network in physical units.
             self.network.per_unit = False
 
-    def get_score(self, *, decision: Graph, get_info: bool = False, report_node=None) -> tuple[float, dict]:
+    def get_score(self, *, decision: Graph, step_with_metrics: bool = False, report_node=None) -> tuple[float, dict]:
         """Inject *decision* and evaluate the objective (:func:`~tensio.process.objective.score.decision_score`)."""
-        return decision_score(self, decision, get_info=get_info, report_node=report_node)
+        return decision_score(self, decision, step_with_metrics=step_with_metrics, report_node=report_node)
 
     def count_violations(self) -> int:
         """Total monitored violations on the current (already-solved) network state — no extra load
@@ -198,22 +154,28 @@ class TensioProcess:
         """Physical lever values for the batch metrics, keyed by decision key (each family's ``metric_values``)."""
         return self.levers.metric_values(decision)
 
-    def get_gradient(self, decision: Graph) -> tuple[Graph, dict]:
+    def get_gradient(self, decision: Graph, *, step_with_metrics: bool = False) -> tuple[Graph, dict]:
         """The gradient of the objective with respect to *decision*, shaped like *decision*.
 
         :func:`~tensio.process.objective.gradient.decision_gradient` raises when the load flow at *decision*
-        diverges; that becomes the retreat toward the zero decision, ``retreat_scale·decision``, and
-        ``info["compute_gradient"]["retreat"]`` — the one divergence path the descent and the trainer
-        share.
+        diverges; that becomes the retreat toward the zero decision, ``retreat_scale·decision`` — the one
+        divergence path the descent and the trainer share. What failed is logged as a warning at every step.
+
+        With ``step_with_metrics=True``, ``info["compute_gradient"]`` holds ``timings/gradient``, the seconds
+        the gradient took, or, for a retreat, ``retreat`` (``True``) and ``error``, the message of what failed;
+        ``info`` is empty otherwise.
         """
         t0 = time.perf_counter()
         try:
             gradient = decision_gradient(self, decision)
         except Exception as exc:  # noqa: BLE001 - any failure at this decision becomes the retreat
-            gradient = retreat_gradient(
-                decision, scale=self.retreat_scale)
-            return gradient, {"compute_gradient": {"retreat": True, "error": f"{type(exc).__name__}: {exc}"}}
-        return gradient, {"compute_gradient": {"timings": {"gradient": time.perf_counter() - t0}}}
+            gradient = retreat_gradient(decision, scale=self.retreat_scale)
+            error = f"{type(exc).__name__}: {exc}"
+            logger.warning("gradient failed, retreating toward the zero decision: %s", error)
+            info = {"retreat": True, "error": error}
+        else:
+            info = {"timings": {"gradient": time.perf_counter() - t0}}
+        return gradient, {"compute_gradient": info} if step_with_metrics else {}
 
     def _inject_decision(self, decision: Graph) -> None:
         inject_decision(self, decision)
