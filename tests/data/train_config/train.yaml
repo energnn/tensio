@@ -100,7 +100,7 @@ trainer:
 # ---------------------------------------------------------------------------
 # Problem configuration — the same `cfg` TensioProcess.build_from_files consumes
 # The objective and relaxation factors are baked into each instance at dataset-build
-# time; TensioProblemLoader(problem_cfg=...) re-applies them to every batch.
+# time; TensioProblemLoader(loss=..., levers=...) gives every batch the run's.
 # ---------------------------------------------------------------------------
 problem:
   controllable_shunts:

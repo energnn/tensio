@@ -7,7 +7,6 @@
 
 import logging
 import random
-from collections.abc import Mapping, Sequence
 
 import numpy as np
 from energnn.graph import GraphShape
@@ -15,22 +14,13 @@ from energnn.problem import ProblemLoader
 from energnn_feature_store_client import ProblemDataset
 
 from ..graphs import TensioStructures
+from ..process import Levers, Loss
 from .actor import TensioActorPool
 from .batch import BatchInitError, TensioProblemBatch
 from .sources import FeatureStoreSource
 
 logger = logging.getLogger("tensio")
 driver_logger = logging.getLogger(__name__)
-
-
-def _plain_config(cfg):
-    """*cfg* as plain ``dict`` / ``list`` / scalars, whatever mapping it came as (a ``dict``, an OmegaConf
-    config, whose interpolations are resolved by reading it, ...)."""
-    if isinstance(cfg, Mapping):
-        return {key: _plain_config(value) for key, value in cfg.items()}
-    if isinstance(cfg, Sequence) and not isinstance(cfg, (str, bytes)):
-        return [_plain_config(value) for value in cfg]
-    return cfg
 
 
 class TensioProblemLoader(TensioStructures, ProblemLoader):
@@ -47,6 +37,13 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
         Loaders given the same pool share its actors.
     :param shuffle: Whether to shuffle instances at each epoch.
     :param seed: Random seed used for shuffling.
+    :param loss: The run's loss, e.g. ``Loss(lambda_j=0.5)``: every instance takes its weights (``epsilon_*``,
+        ``lambda_*``) in place of the ones it was built with. ``None`` keeps each instance's.
+    :param levers: The run's levers, e.g. ``Levers(shunts_beta=2.0)``: every instance takes its relaxation
+        parameters (factors, ``beta``, ``max_logit``, ``lookahead``) in place of the ones it was built with.
+        ``None`` keeps each instance's. Of both, only the weights and parameters are taken, all of them: an
+        instance keeps the elements its loss optimises and the levers its decision acts on
+        (:meth:`~tensio.process.TensioProcess.use_parameters`).
     :param context_metrics: Whether batches return full context statistics when ``step_with_metrics=True``.
     :raises ValueError: If *actor_pool* has fewer than ``batch_size`` actors.
     """
@@ -58,7 +55,8 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
         actor_pool: TensioActorPool,
         shuffle: bool = False,
         seed: int = 0,
-        problem_cfg: Mapping | None = None,
+        loss: Loss | None = None,
+        levers: Levers | None = None,
         feature_store_cfg=None,
         context_metrics: bool = False,
     ):
@@ -74,11 +72,9 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
         self.actor_pool = actor_pool
         self.shuffle = shuffle
         self.context_metrics = context_metrics
-        # Only the network-dependent state (objective selection, lever definitions) is fixed when an
-        # instance is built; the objective cost weights, relaxation factors and estimator are plain
-        # scalars re-applied to every batch's actors from problem_cfg (see TensioProblem.apply_run_config).
-        # As plain containers, so it crosses the Ray boundary whatever config library it came from.
-        self._run_cfg = _plain_config(problem_cfg) if problem_cfg is not None else None
+        # Handed to every batch, whose actors take the weights / relaxation parameters as they load.
+        self.loss = loss
+        self.levers = levers
         random.seed(seed)
         self.context_max_shape = GraphShape.from_jsonable_dict(self.dataset.context_max_shape)
         self.decision_max_shape = GraphShape.from_jsonable_dict(self.dataset.decision_max_shape)
@@ -145,15 +141,11 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
                     zero_decision_max_shape=self.decision_max_shape,
                     jit_pad_shapes=self.jit_pad_shapes,
                     context_metrics=self.context_metrics,
+                    loss=self.loss, levers=self.levers,
                 )
             except BatchInitError as e:
                 driver_logger.warning("Skipping instances [%d:%d]: %s", batch_start, batch_end, e)
                 continue
-
-            # Apply the run's objective weights / relaxation factors / estimator to the actors that survived
-            # (batch.actors is exactly the successfully-downloaded subset).
-            if self._run_cfg:
-                batch.apply_run_config(self._run_cfg)
             return batch
 
     def __len__(self) -> int:

@@ -13,6 +13,7 @@ from energnn.graph import Graph, GraphShape, collate_graphs, max_shape
 from energnn.problem import ProblemBatch
 
 from ..graphs import TensioGraphs
+from ..process import Levers, Loss
 from .actor import TensioActorPool
 from .collation import normalize_shape, pad_for_collation, split
 from .lever_metrics import aggregate_switching_counts
@@ -100,6 +101,8 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
         zero_decision_max_shape: GraphShape | None = None,
         jit_pad_shapes: dict | None = None,
         context_metrics: bool = False,
+        loss: Loss | None = None,
+        levers: Levers | None = None,
     ) -> "TensioProblemBatch":
         """The batch of *sources*, each loaded by its own actor, the first ``len(sources)`` of *actor_pool*
         (see :class:`~tensio.training.sources.FeatureStoreSource` for the multi-node path).
@@ -112,13 +115,20 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
         :param zero_decision_max_shape: Decision padding shape; ``None``: the largest member's.
         :param jit_pad_shapes: Dataset-wide padding targets of the gradient's jits, set on every member.
         :param context_metrics: Whether ``get_context(step_with_metrics=True)`` returns full context stats.
+        :param loss: The loss whose weights every member takes in place of its own, e.g.
+            ``Loss(lambda_j=0.5)``; ``None`` keeps each member's.
+        :param levers: The levers whose relaxation parameters every member takes in place of its own, e.g.
+            ``Levers(shunts_beta=2.0)``; ``None`` keeps each member's. Of both, only the weights and
+            parameters are taken, all of them: a member keeps its own selections
+            (:meth:`~tensio.process.TensioProcess.use_parameters`).
         :raises ValueError: If *actor_pool* has fewer actors than there are sources.
         """
         if actor_pool.max_actors < len(sources):
             raise ValueError(f"A batch needs one actor per member: the pool has {actor_pool.max_actors} actor(s) "
                              f"for {len(sources)} source(s).")
         actors = actor_pool.actors[: len(sources)]
-        results = ray.get([actor.initialize.remote(source=source, jit_pad_shapes=jit_pad_shapes)
+        results = ray.get([actor.initialize.remote(source=source, jit_pad_shapes=jit_pad_shapes, loss=loss,
+                                                   levers=levers)
                            for actor, source in zip(actors, sources)])
         failures = [result for result in results if not result.success]
         good = [(actor, result.name) for actor, result in zip(actors, results) if result.success]
@@ -141,10 +151,6 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
         # same way so the training vjp's primal (decision) and cotangent (gradient) share a backend (the Graph
         # backend is pytree aux-data and must match). Statistics stay on the numpy copy.
         return Graph.to_jax_backend(graph=graph)
-
-    def apply_run_config(self, run_cfg: dict) -> None:
-        """Apply the run's ``problem:`` config to every member (:meth:`~tensio.problem.TensioProblem.apply_run_config`)."""
-        ray.get([actor.apply_run_config.remote(run_cfg) for actor in self.actors])
 
     def get_gradient(
         self, *, decision: Graph, step_with_metrics: bool = False, step: int | None = None

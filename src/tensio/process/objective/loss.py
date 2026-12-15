@@ -111,6 +111,10 @@ class Loss:
     extreme values, total losses: :func:`~tensio.process.objective.metrics.monitoring_metrics`) of the same load flow.
     """
 
+    #: The weights, which a run may still change once the loss is tied to a network (:meth:`take_weights`);
+    #: everything else is its selection.
+    WEIGHTS = ("epsilon_i", "epsilon_v", "lambda_i", "lambda_v", "lambda_j")
+
     def __init__(
         self,
         lines_to_optimize: pd.DataFrame | Sequence[str] | None = None,
@@ -191,6 +195,11 @@ class Loss:
         """The config form: a loss made of the keyword arguments in *cfg* (selection filters and weights),
         tied to *network*."""
         return cls(**cfg).bound(network)
+
+    def take_weights(self, other: "Loss") -> None:
+        """Take the weights (:attr:`WEIGHTS`) of *other*, all of them, and keep this loss's own selection."""
+        for name in self.WEIGHTS:
+            setattr(self, name, getattr(other, name))
 
     def bound(self, network: pn.Network) -> "Loss":
         """A copy of this loss tied to *network*: every ``None`` selection becomes all the network's

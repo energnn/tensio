@@ -10,10 +10,10 @@ Drives the REAL energnn training loop — GNN forward -> physics-VJP backward ->
 batches that are *loaded from serialised instances* (TensioProblem.save -> TensioProblemBatch.create ->
 SavedSource -> load), using the actual trainer AND the actual ``problem`` block from
 tests/data/train_config/train.yaml. The problem is built with ``cfg.problem`` (so the monitored-bus selection,
-``min_nominal_v=200``, and the fictitious thresholds are the real ones) and each actor then gets
-``apply_run_config`` with that same block — exactly what TensioProblemLoader does at train time, so the run-time
-scalars (relaxation factors, ``beta``/``max_logit``, the objective
-weights) match a real run. No feature store, tracker or checkpoint manager is needed: the Trainer treats
+``min_nominal_v=200``, and the fictitious thresholds are the real ones) and each actor then takes the weights
+and relaxation parameters of the ``Loss`` / ``Levers`` made from that same block — exactly what
+TensioProblemLoader(loss=..., levers=...) does at train time, so the run-time scalars (relaxation factors,
+``beta``/``max_logit``, the objective weights) match a real run. No feature store, tracker or checkpoint manager is needed: the Trainer treats
 those as optional.
 
 Slow (builds IEEE-300, runs a few GNN forward/backward passes with load flows) — ~1-3 min each.
@@ -32,6 +32,8 @@ from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
 from tensio.problem import TensioProblem
+from tensio.process import Levers, Loss
+from tensio.process.objective.loss import loss_section
 from tensio.process.objective.levers.preparation import SHUNTS_ID_COLUMN
 from tensio.training.batch import TensioProblemBatch
 from tensio.training.collation import normalize_shape
@@ -111,8 +113,9 @@ def _param_vector(model) -> np.ndarray:
 
 
 def _build_batch(actor_pool, pb_list, tmp_path, run_cfg):
-    """Serialise *pb_list*, build a collated batch of them on *actor_pool*, and re-apply *run_cfg* to each actor
-    (mirrors TensioProblemLoader: build-time cfg + train-time apply_run_config)."""
+    """Serialise *pb_list* and build a collated batch of them on *actor_pool*, each actor taking the weights and
+    relaxation parameters of *run_cfg* as it loads (mirrors TensioProblemLoader: build-time cfg + the run's loss /
+    levers)."""
     paths = []
     for i, pb in enumerate(pb_list):
         p = str(tmp_path / f"member_{i}")
@@ -125,8 +128,8 @@ def _build_batch(actor_pool, pb_list, tmp_path, run_cfg):
     batch = TensioProblemBatch.create(
         [SavedSource(p) for p in paths], actor_pool,
         context_max_shape=context_max_shape, zero_decision_max_shape=decision_max_shape,
+        loss=Loss(**loss_section(run_cfg)), levers=Levers.from_config(run_cfg),
     )
-    batch.apply_run_config(run_cfg)
     return batch
 
 

@@ -9,7 +9,7 @@
 Covers two *different* topologies — IEEE-118 (the main fixture) and IEEE-300 — so the serialisation is
 exercised on networks of very different size/shape. For each, the instance is serialised in every
 supported IIDM format and reloaded; the reconstruction must be faithful (same context, a finite gradient
-over every lever family, run hyperparameters still overridable via :meth:`apply_run_config`). A final
+over every lever family, the run's loss weights and lever parameters taken at load). A final
 test assembles a heterogeneous [IEEE-118, IEEE-300] batch straight from saved instances — the loader's
 path (``TensioProblemBatch.create`` -> ``SavedSource`` -> ``TensioProblem.load``).
 
@@ -32,7 +32,8 @@ from omegaconf import DictConfig
 
 from tensio.problem import TensioProblem
 from tensio.problem_io import CODE_VERSION, FORMAT_NAME
-from tensio.process import TensioProcess
+from tensio.process import Levers, Loss, TensioProcess
+from tensio.process.objective.loss import loss_section
 
 _CFG = DictConfig(
     {
@@ -306,15 +307,40 @@ def test_save_load_round_trip(problem: TensioProblem, tmp_path, iidm_format: str
         arr = np.asarray(grad.hyper_edge_sets[key].feature_array)
         assert np.all(np.isfinite(arr)), key
 
-    # Run hyperparameters stay overridable after load (apply_run_config).
+    # A run's loss and levers give their weights and relaxation parameters at load; the instance keeps its
+    # own selections (monitored elements, levers).
     assert loaded.process.loss.lambda_j == pytest.approx(0.01)
-    loaded.apply_run_config({"loss": {"lambda_j": 0.5}})
-    assert loaded.process.loss.lambda_j == pytest.approx(0.5)
-    # The section's former name is still read.
-    loaded.apply_run_config({"objective_function": {"lambda_j": 0.25}})
-    assert loaded.process.loss.lambda_j == pytest.approx(0.25)
+    run = TensioProblem.load(path=str(out), loss=Loss(lambda_j=0.5, lines_to_optimize=[]),
+                             levers=Levers(controllable_shunts=False, shunts_beta=2.0, delta_generators_factor=0.02))
+    assert run.process.loss.lambda_j == pytest.approx(0.5)
+    assert run.process.loss.epsilon_i == pytest.approx(Loss().epsilon_i)  # all the weights, defaults included
+    assert run.process.controllable_shunts.beta == pytest.approx(2.0)
+    assert run.process.controllable_generators.delta_generators_factor == pytest.approx(0.02)
+    assert run.process.loss.lines_to_optimize.equals(loaded.process.loss.lines_to_optimize)
+    for key in _DECISION_FAMILIES:
+        assert getattr(run.process, key).df.index.equals(getattr(loaded.process, key).df.index), key
+    # Levers already tied to a network give the parameters of their families.
+    again = TensioProblem.load(path=str(out), levers=run.process.levers)
+    assert again.process.controllable_shunts.beta == pytest.approx(2.0)
+    assert again.process.loss.lambda_j == pytest.approx(0.01)
+
+
+def test_use_parameters_invalidates_the_cached_load_flow(ieee118_problem) -> None:
+    """A lever parameter changes what the same decision injects, so the next score must solve again."""
+    process = ieee118_problem.process
+    zero_decision, _ = ieee118_problem.get_zero_decision()
+    ieee118_problem.get_score(decision=zero_decision)
+    assert process._solved_key is not None
+    process.use_parameters(levers=process.levers)  # its own parameters: the problem is left as it was
+    assert process._solved_key is None
+
+
+def test_loss_section_reads_former_name() -> None:
+    """The ``loss`` section of a config is still read under its former name, never under both."""
+    assert loss_section({"loss": {"lambda_j": 0.5}}) == {"lambda_j": 0.5}
+    assert loss_section({"objective_function": {"lambda_j": 0.25}}) == {"lambda_j": 0.25}
     with pytest.raises(ValueError, match="former name"):
-        loaded.apply_run_config({"loss": {"lambda_j": 0.5}, "objective_function": {"lambda_j": 0.25}})
+        loss_section({"loss": {"lambda_j": 0.5}, "objective_function": {"lambda_j": 0.25}})
 
 
 def test_batch_loads_two_topologies(ieee118_problem, ieee300_problem, tmp_path, actor_pool) -> None:

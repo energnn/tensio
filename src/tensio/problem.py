@@ -13,9 +13,8 @@ from energnn.problem import Problem
 from energnn_feature_store_client import ProblemMetadata
 
 from .graphs import TensioGraphs, build_zero_decision
-from .problem_io import CODE_VERSION, COMPONENTS, read_instance, read_metadata, write_instance
+from .problem_io import CODE_VERSION, read_instance, read_metadata, write_instance
 from .process import Levers, Loss, TensioProcess
-from .process.objective.loss import LOSS_KEY, loss_section
 from .training.lever_metrics import member_lever_metrics
 
 
@@ -153,12 +152,24 @@ class TensioProblem(TensioGraphs, Problem):
         return cls(process=process, context=context, zero_decision=build_zero_decision(context))
 
     @classmethod
-    def load(cls, *, path: str) -> "TensioProblem":
+    def load(cls, *, path: str, loss: Loss | None = None, levers: Levers | None = None) -> "TensioProblem":
         """Load an instance written by :meth:`save` (:func:`~tensio.problem_io.read_instance`).
+
+        :param path: The archive or directory.
+        :param loss: The loss whose weights (``epsilon_*``, ``lambda_*``) replace the saved ones, e.g.
+            ``Loss(lambda_j=0.5)``. ``None`` keeps the saved weights.
+        :param levers: The levers whose relaxation parameters (factors, ``beta``, ``max_logit``,
+            ``lookahead``) replace the saved ones, e.g. ``Levers(shunts_beta=2.0)``. ``None`` keeps the saved
+            parameters.
+
+        Only the weights and parameters are taken, ALL of them (one left to its default replaces the saved
+        value with that default): the instance keeps the elements its loss optimises and the levers its
+        decision acts on (:meth:`TensioProcess.use_parameters <tensio.process.TensioProcess.use_parameters>`).
 
         :raises ValueError: If the on-disk code version is not one that is read.
         """
         process, context, metadata = read_instance(path)
+        process.use_parameters(loss=loss, levers=levers)
         return cls(process=process, context=context, zero_decision=build_zero_decision(context), metadata=metadata)
 
     @staticmethod
@@ -214,28 +225,3 @@ class TensioProblem(TensioGraphs, Problem):
         # The retreat on a diverged load flow lives in the shared TensioProcess.get_gradient — the same code
         # the single-descent runner uses.
         return self.process.get_gradient(decision=decision)
-
-    def apply_run_config(self, run_cfg: dict) -> None:
-        """Apply the run-time hyperparameters from a ``problem:`` config onto this (already built) problem.
-
-        The network-dependent state — the objective's monitored-element SELECTION and each family's
-        lever definitions (``df``) — is fixed at construction (dataset-build time). Everything else in
-        the config is a plain scalar consumed at score / gradient / inject time: the objective cost
-        weights (``epsilon_*``, ``lambda_*``) and, per family, the relaxation factors, ``beta`` and
-        ``max_logit``. Re-applying them here is what lets a run re-select the objective on a *downloaded*
-        instance without rebuilding the dataset.
-
-        Only attributes that already exist are set, and ``None`` values are skipped, so build-only keys
-        (``min_nominal_v``, the fictitious thresholds) and unset (null) knobs leave the as-built value
-        in place. Ray-callable — the actor inherits it.
-        """
-        if not run_cfg:
-            return
-
-        def _set_existing(target, values: dict | None) -> None:
-            for key, value in (values or {}).items():
-                if value is not None and hasattr(target, key):
-                    setattr(target, key, value)
-
-        for key in COMPONENTS:  # the config keys are the process attribute names
-            _set_existing(getattr(self.process, key), loss_section(run_cfg) if key == LOSS_KEY else run_cfg.get(key))
