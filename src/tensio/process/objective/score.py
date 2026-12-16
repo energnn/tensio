@@ -4,14 +4,14 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-"""The objective of a decision, as the chain of its three operations: the levers turn the decision into
-physical actions on the network (:mod:`.levers`), an AC load flow solves it (:mod:`.simulation`), and the loss
-reads the solved state (:mod:`.loss`). The gradient differentiates the same chain
+"""The objective of a decision, as the chain of its three blocks: the levers turn the decision into physical
+actions on the network (:mod:`.levers`), the simulation solves it with an AC load flow (:mod:`.simulation`),
+and the loss reads the solved state (:mod:`.loss`). The gradient runs the same chain backward
 (:mod:`tensio.process.objective.gradient`).
 
-The functions take the :class:`~tensio.process.TensioProcess` that holds the network, the levers, the loss
-and which decision the network is currently solved at, so a score and a gradient at the same decision share
-one load flow.
+The functions take the :class:`~tensio.process.TensioProcess` that holds the network and the three blocks.
+The simulation remembers which decision the network is solved at, so a score and a gradient at the same
+decision share one load flow.
 """
 from typing import TYPE_CHECKING
 
@@ -20,7 +20,6 @@ from energnn.graph import Graph
 
 from .levers.metrics import member_lever_metrics
 from .loss import SCORE_TERMS
-from .simulation import run_simulation
 
 if TYPE_CHECKING:
     from ..process import TensioProcess
@@ -36,29 +35,21 @@ def decision_key(decision: Graph) -> tuple:
     )
 
 
-def inject_decision(process: "TensioProcess", decision: Graph) -> None:
-    """Step 1: the levers apply *decision* to the network."""
-    # The network's lever state is about to change: any previously-solved operating point is stale, even
-    # if an injection below raises halfway.
-    process._solved_key = None
-    process._solved_n_lf_iterations = float("nan")
-    process.levers.inject_decision(decision, process.network)
-
-
 def ensure_solved(process: "TensioProcess", decision: Graph, report_node=None) -> bool:
-    """Steps 1 and 2: inject *decision* and run one AC load flow, UNLESS the network is already injected and
-    solved (converged) at this exact decision — in which case reuse that operating point. This is what makes
-    the descent's get_score and get_gradient at the same decision share a single load flow instead of
-    each running its own. Returns whether the (new or reused) operating point converged.
+    """The first two blocks: the levers inject *decision* and the simulation runs one AC load flow, UNLESS
+    the network is already injected and solved at this exact decision, in which case that operating point is
+    reused. This is what makes the descent's get_score and get_gradient at the same decision share a single
+    load flow instead of each running its own. Returns whether the (new or reused) operating point converged.
     """
-    key = decision_key(decision)
-    if process._solved_key != key:
-        inject_decision(process, decision)  # resets process._solved_key to None
-        lf_metrics = {}
-        process._solved_converged = run_simulation(process.network, report_node=report_node, metrics_out=lf_metrics)
-        process._solved_n_lf_iterations = float(lf_metrics.get("n_lf_iterations", np.nan))
-        process._solved_key = key
-    return process._solved_converged
+    # With the lever parameters: they change what the same decision injects.
+    key, simulation = (decision_key(decision), process.levers.parameters), process.simulation
+    if simulation.solved_at != key:
+        # The network's lever state is about to change: any previously-solved operating point is stale, even
+        # if an injection below raises halfway.
+        simulation.invalidate()
+        process.levers.inject_decision(decision, process.network)
+        simulation.run(process.network, at=key, report_node=report_node)
+    return simulation.converged
 
 
 def decision_score(process: "TensioProcess", decision: Graph, *, step_with_metrics: bool = False,
@@ -98,18 +89,22 @@ def decision_score(process: "TensioProcess", decision: Graph, *, step_with_metri
     """
     # The lever metrics read the decision only: they are there whatever becomes of the load flow.
     infos = {"levers": member_lever_metrics(process.levers.metric_values(decision))} if step_with_metrics else {}
+    simulation, loss, network = process.simulation, process.loss, process.network
     if step_with_metrics:
-        _, baseline_info = process.loss(network=process.network, step_with_metrics=True, report_node=report_node)
-    # Inject + one load flow (or reuse an existing solve at this decision), then evaluate the loss
-    # on that already-solved network — precomputed_converged skips the loss's own load flow.
+        # The baseline of the delta metrics: the network as it is before the decision, solved again.
+        simulation.run(network, report_node=report_node)
+        _, baseline_info = loss(network, step_with_metrics=True)
+    # Levers then simulation (or the reuse of an existing solve at this decision), then the loss reads the
+    # solved network.
     try:
         converged = ensure_solved(process, decision, report_node=report_node)
     except Exception as exc:  # noqa: BLE001 - any failure at this decision scores NaN, never crashes the step
         return float("nan"), {**infos, "compute_score": {"converged": False, "error": f"{type(exc).__name__}: {exc}"}}
-    score, compute_info = process.loss(
-        network=process.network, step_with_metrics=step_with_metrics, precomputed_converged=converged, report_node=report_node
-    )
-    compute_info["n_lf_iterations"] = process._solved_n_lf_iterations
+    score, compute_info = loss(network, step_with_metrics=step_with_metrics)
+    # Convergence is always surfaced, even on the light path, so callers (e.g. the descent loop) can detect
+    # and reject a step whose load flow diverged: the nansum-based score collapses a diverged state to 0.0.
+    compute_info["converged"] = converged
+    compute_info["n_lf_iterations"] = simulation.n_iterations
     infos["compute_score"] = compute_info
     if step_with_metrics:
         for key in ("score", *SCORE_TERMS):

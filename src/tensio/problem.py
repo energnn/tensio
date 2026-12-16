@@ -12,7 +12,14 @@ from energnn_feature_store_client import ProblemMetadata
 
 from .graphs import TensioGraphs, build_zero_decision
 from .problem_io import CODE_VERSION, read_instance, read_metadata, write_instance
-from .process import Levers, Loss, TensioProcess
+from .process import (
+    LeverParameters,
+    LeverSelection,
+    LossParameters,
+    LossSelection,
+    SimulationParameters,
+    TensioProcess,
+)
 
 
 class TensioProblem(TensioGraphs, Problem):
@@ -58,8 +65,12 @@ class TensioProblem(TensioGraphs, Problem):
         return self.metadata
 
     @classmethod
-    def create(cls, network: pn.Network, *, levers: Levers | None = None, loss: Loss | None = None,
-               name: str | None = None, config_id: str = "", filter_tags: dict | None = None) -> "TensioProblem":
+    def create(cls, network: pn.Network, *, lever_selection: LeverSelection | None = None,
+               lever_parameters: LeverParameters | None = None,
+               simulation_parameters: SimulationParameters | None = None,
+               loss_selection: LossSelection | None = None,
+               loss_parameters: LossParameters | None = None, name: str | None = None, config_id: str = "",
+               filter_tags: dict | None = None) -> "TensioProblem":
         """Build a :class:`TensioProblem` from a pypowsybl network; everything else is optional.
 
         ``TensioProblem.create(network)`` opens every linear shunt compensator, every
@@ -72,29 +83,42 @@ class TensioProblem(TensioGraphs, Problem):
         (:func:`tensio.reduction.reduce_around`).
 
         :param network: The pypowsybl network.
-        :param levers: What a decision acts on, e.g. ``Levers(controllable_shunts=[...],
-            delta_shunt_factor=0.5)``: which shunts, zones and generators, and how a decision moves them
-            (:class:`~tensio.process.Levers`). ``None`` = ``Levers()``.
-        :param loss: The cost function, e.g. ``Loss(lambda_j=0.01, countries=["FR"])``: which lines,
-            transformers and buses it optimises, and its weights (:class:`~tensio.process.Loss`).
-            ``None`` = ``Loss()``.
+        :param lever_selection: Which shunts, zones and generators a decision acts on
+            (:class:`~tensio.process.LeverSelection`), e.g. ``LeverSelection(shunts=[...], zones=False)``.
+            ``None`` = ``LeverSelection()``.
+        :param lever_parameters: How a decision moves them (:class:`~tensio.process.LeverParameters`), e.g.
+            ``LeverParameters(shunts={"delta_factor": 0.5})``. ``None`` = ``LeverParameters()``.
+        :param simulation_parameters: The parameters of the simulation
+            (:class:`~tensio.process.SimulationParameters`), e.g. ``SimulationParameters(retreat_scale=0.1)``.
+            ``None`` = ``SimulationParameters()``.
+        :param loss_selection: Which lines, transformers and buses the loss optimizes
+            (:class:`~tensio.process.LossSelection`), e.g. ``LossSelection(min_nominal_v=200.0)``.
+            ``None`` = ``LossSelection()``.
+        :param loss_parameters: The dead-bands and weights of the loss
+            (:class:`~tensio.process.LossParameters`), e.g. ``LossParameters(lambda_j=0.01)``.
+            ``None`` = ``LossParameters()``.
         :param name: Unique name of the instance in a dataset, which gives it its feature-store metadata
             (:meth:`get_metadata`: this name, *config_id*, *filter_tags*, the code version and the shapes of
             its context and decision). ``None``: a problem that is not meant to be registered, without metadata.
         :param config_id: Identifier of the build configuration that generated this instance.
         :param filter_tags: Tags used to select this instance into datasets (e.g. date, region).
-        :returns: A fully initialised :class:`TensioProblem`.
+        :returns: A fully initialized :class:`TensioProblem`.
         :raises ValueError: If *config_id* or *filter_tags* is given without a *name*.
 
-        Both are descriptions: they are bound to the network here and left untouched, so the same ones
-        can create several problems. Reading the network from a file is the caller's
+        They describe the three blocks a decision goes through, levers, simulation and loss, and are left
+        untouched, so the same ones can create several problems. The two selections fix the shape of the
+        context and of the decision and stay with the problem; the three sets of parameters are the ones a
+        run may replace later (:meth:`load`). Each reads from a config section,
+        e.g. ``LossSelection(**cfg.loss.selection)``. Reading the network from a file is the caller's
         (``pypowsybl.network.load``); lever lists in CSV files are read by
-        :meth:`Levers.from_csv <tensio.process.Levers.from_csv>`. A config file's sections map onto them with
-        :meth:`Levers.from_config <tensio.process.Levers.from_config>` and ``Loss(**cfg["loss"])``.
+        :meth:`LeverSelection.from_csv <tensio.process.LeverSelection.from_csv>`.
         """
         if name is None and (config_id or filter_tags):
             raise ValueError("config_id and filter_tags describe a named instance: give a name too.")
-        process = TensioProcess.build(network=network, levers=levers, loss=loss)
+        process = TensioProcess.build(network=network, lever_selection=lever_selection,
+                                      lever_parameters=lever_parameters,
+                                      simulation_parameters=simulation_parameters,
+                                      loss_selection=loss_selection, loss_parameters=loss_parameters)
         context = process.extract_context()
         problem = cls(process=process, context=context, zero_decision=build_zero_decision(context))
         if name is not None:
@@ -109,24 +133,29 @@ class TensioProblem(TensioGraphs, Problem):
         return problem
 
     @classmethod
-    def load(cls, *, path: str, loss: Loss | None = None, levers: Levers | None = None) -> "TensioProblem":
+    def load(cls, *, path: str, lever_parameters: LeverParameters | None = None,
+             simulation_parameters: SimulationParameters | None = None,
+             loss_parameters: LossParameters | None = None) -> "TensioProblem":
         """Load an instance written by :meth:`save` (:func:`~tensio.problem_io.read_instance`).
 
         :param path: The archive or directory.
-        :param loss: The loss whose weights (``epsilon_*``, ``lambda_*``) replace the saved ones, e.g.
-            ``Loss(lambda_j=0.5)``. ``None`` keeps the saved weights.
-        :param levers: The levers whose relaxation parameters (factors, ``beta``, ``max_logit``,
-            ``lookahead``) replace the saved ones, e.g. ``Levers(shunts_beta=2.0)``. ``None`` keeps the saved
-            parameters.
+        :param lever_parameters: How a decision moves the levers (factors, ``beta``, ``max_logit``,
+            ``lookahead``), in place of the saved ones, e.g. ``LeverParameters(shunts={"beta": 2.0})``.
+            ``None`` keeps the saved parameters.
+        :param simulation_parameters: The parameters of the simulation (``retreat_scale``), in place of the
+            saved ones, e.g. ``SimulationParameters(retreat_scale=0.1)``. ``None`` keeps the saved ones.
+        :param loss_parameters: The dead-bands and weights of the loss (``epsilon_*``, ``lambda_*``), in
+            place of the saved ones, e.g. ``LossParameters(lambda_j=0.5)``. ``None`` keeps the saved ones.
 
-        Only the weights and parameters are taken, ALL of them (one left to its default replaces the saved
-        value with that default): the instance keeps the elements its loss optimises and the levers its
-        decision acts on (:meth:`TensioProcess.use_parameters <tensio.process.TensioProcess.use_parameters>`).
+        Given parameters replace ALL the saved ones of their block (one left to its default replaces the
+        saved value with that default). The instance keeps the levers its decision acts on and the elements its loss
+        optimises (:meth:`TensioProcess.use_parameters <tensio.process.TensioProcess.use_parameters>`).
 
         :raises ValueError: If the on-disk code version is not one that is read.
         """
         process, context, metadata = read_instance(path)
-        process.use_parameters(loss=loss, levers=levers)
+        process.use_parameters(lever_parameters=lever_parameters, simulation_parameters=simulation_parameters,
+                               loss_parameters=loss_parameters)
         return cls(process=process, context=context, zero_decision=build_zero_decision(context), metadata=metadata)
 
     @staticmethod

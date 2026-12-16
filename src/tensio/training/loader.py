@@ -14,7 +14,7 @@ from energnn.problem import ProblemLoader
 from energnn_feature_store_client import ProblemDataset
 
 from ..graphs import TensioStructures
-from ..process import Levers, Loss
+from ..process import LeverParameters, LossParameters, SimulationParameters
 from .actor import TensioActorPool
 from .batch import BatchInitError, TensioProblemBatch
 from .sources import FeatureStoreSource
@@ -37,12 +37,17 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
         Loaders given the same pool share its actors.
     :param shuffle: Whether to shuffle instances at each epoch.
     :param seed: Random seed used for shuffling.
-    :param loss: The run's loss, e.g. ``Loss(lambda_j=0.5)``: every instance takes its weights (``epsilon_*``,
-        ``lambda_*``) in place of the ones it was built with. ``None`` keeps each instance's.
-    :param levers: The run's levers, e.g. ``Levers(shunts_beta=2.0)``: every instance takes its relaxation
-        parameters (factors, ``beta``, ``max_logit``, ``lookahead``) in place of the ones it was built with.
-        ``None`` keeps each instance's. Of both, only the weights and parameters are taken, all of them: an
-        instance keeps the elements its loss optimises and the levers its decision acts on
+    :param lever_parameters: The run's lever parameters, e.g. ``LeverParameters(shunts={"beta": 2.0})``: how
+        a decision moves the levers (factors, ``beta``, ``max_logit``, ``lookahead``), which every instance
+        uses in place of the ones it was built with. ``None`` keeps each instance's.
+    :param simulation_parameters: The run's simulation parameters, e.g.
+        ``SimulationParameters(retreat_scale=0.1)``, which every instance uses in place of the ones it was
+        built with. ``None`` keeps each instance's.
+    :param loss_parameters: The run's loss parameters, e.g. ``LossParameters(lambda_j=0.5)``: the dead-bands
+        and weights (``epsilon_*``, ``lambda_*``), which every instance uses in place of the ones it was
+        built with. ``None`` keeps each instance's. Each replaces all of an instance's parameters for its
+        block; an
+        instance keeps the levers its decision acts on and the elements its loss optimises
         (:meth:`~tensio.process.TensioProcess.use_parameters`).
     :param context_metrics: Whether batches return full context statistics when ``step_with_metrics=True``.
     :raises ValueError: If *actor_pool* has fewer than ``batch_size`` actors.
@@ -55,8 +60,9 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
         actor_pool: TensioActorPool,
         shuffle: bool = False,
         seed: int = 0,
-        loss: Loss | None = None,
-        levers: Levers | None = None,
+        lever_parameters: LeverParameters | None = None,
+        simulation_parameters: SimulationParameters | None = None,
+        loss_parameters: LossParameters | None = None,
         feature_store_cfg=None,
         context_metrics: bool = False,
     ):
@@ -72,9 +78,10 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
         self.actor_pool = actor_pool
         self.shuffle = shuffle
         self.context_metrics = context_metrics
-        # Handed to every batch, whose actors take the weights / relaxation parameters as they load.
-        self.loss = loss
-        self.levers = levers
+        # Handed to every batch, whose actors use them as they load.
+        self.lever_parameters = lever_parameters
+        self.simulation_parameters = simulation_parameters
+        self.loss_parameters = loss_parameters
         random.seed(seed)
         self.context_max_shape = GraphShape.from_jsonable_dict(self.dataset.context_max_shape)
         self.decision_max_shape = GraphShape.from_jsonable_dict(self.dataset.decision_max_shape)
@@ -141,7 +148,9 @@ class TensioProblemLoader(TensioStructures, ProblemLoader):
                     zero_decision_max_shape=self.decision_max_shape,
                     jit_pad_shapes=self.jit_pad_shapes,
                     context_metrics=self.context_metrics,
-                    loss=self.loss, levers=self.levers,
+                    lever_parameters=self.lever_parameters,
+                    simulation_parameters=self.simulation_parameters,
+                    loss_parameters=self.loss_parameters,
                 )
             except BatchInitError as e:
                 driver_logger.warning("Skipping instances [%d:%d]: %s", batch_start, batch_end, e)

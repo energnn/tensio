@@ -32,25 +32,20 @@ from omegaconf import DictConfig
 
 from tensio.problem import TensioProblem
 from tensio.problem_io import CODE_VERSION, FORMAT_NAME
-from tensio.process import Levers, Loss, TensioProcess
-from tensio.process.objective.loss import loss_section
+from tensio.process import LeverParameters, LossParameters, SimulationParameters, TensioProcess
 from tests.from_files import problem_from_files
 
-_CFG = DictConfig(
-    {
-        "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 0.2},
-        "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 0.4},
-        "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-        "loss": {
-            "min_nominal_v": 200.0,
-            "epsilon_i": 0.05,
-            "epsilon_v": 0.05,
-            "lambda_i": 1.0,
-            "lambda_v": 1.0,
-            "lambda_j": 0.01,
-        },
-    }
-)
+_CFG = DictConfig({
+    "levers": {"parameters": {
+        "shunts": {"init_factor": 1.0, "delta_factor": 0.2},
+        "lines": {"init_factor": 1.0, "delta_factor": 0.4},
+        "zones": {"init_factor": 1.0, "delta_factor": 0.01},
+    }},
+    "loss": {
+        "selection": {"min_nominal_v": 200.0},
+        "parameters": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    },
+})
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _DATA = os.path.join(_TESTS_DIR, "data")
@@ -320,40 +315,56 @@ def test_save_load_round_trip(problem: TensioProblem, tmp_path, iidm_format: str
         arr = np.asarray(grad.hyper_edge_sets[key].feature_array)
         assert np.all(np.isfinite(arr)), key
 
-    # A run's loss and levers give their weights and relaxation parameters at load; the instance keeps its
-    # own selections (monitored elements, levers).
-    assert loaded.process.loss.lambda_j == pytest.approx(0.01)
-    run = TensioProblem.load(path=str(out), loss=Loss(lambda_j=0.5, lines_to_optimize=[]),
-                             levers=Levers(controllable_shunts=False, shunts_beta=2.0, delta_generators_factor=0.02))
-    assert run.process.loss.lambda_j == pytest.approx(0.5)
-    assert run.process.loss.epsilon_i == pytest.approx(Loss().epsilon_i)  # all the weights, defaults included
-    assert run.process.controllable_shunts.beta == pytest.approx(2.0)
-    assert run.process.controllable_generators.delta_generators_factor == pytest.approx(0.02)
+    # The parameters the instance was built with come back as they were.
+    assert loaded.process.levers.parameters == problem.process.levers.parameters
+    assert loaded.process.loss.parameters == problem.process.loss.parameters
+    assert loaded.process.loss.parameters.lambda_j == pytest.approx(0.01)
+
+    # A run's parameters replace the saved ones at load, all of them; the instance keeps its own selections
+    # (levers, monitored elements).
+    run = TensioProblem.load(
+        path=str(out),
+        lever_parameters=LeverParameters(shunts={"beta": 2.0}, generators={"delta_factor": 0.02}),
+        simulation_parameters=SimulationParameters(retreat_scale=0.5),
+        loss_parameters=LossParameters(lambda_j=0.5))
+    assert run.process.loss.parameters == LossParameters(lambda_j=0.5)  # defaults included
+    assert run.process.simulation.parameters == SimulationParameters(retreat_scale=0.5)
+    assert loaded.process.simulation.parameters == problem.process.simulation.parameters
+    assert run.process.controllable_shunts.parameters.beta == pytest.approx(2.0)
+    assert run.process.controllable_shunts.parameters.delta_factor == pytest.approx(1.0)  # the default, not the saved 0.2
+    assert run.process.controllable_generators.parameters.delta_factor == pytest.approx(0.02)
     assert run.process.loss.lines_to_optimize.equals(loaded.process.loss.lines_to_optimize)
     for key in _DECISION_FAMILIES:
         assert getattr(run.process, key).df.index.equals(getattr(loaded.process, key).df.index), key
-    # Levers already tied to a network give the parameters of their families.
-    again = TensioProblem.load(path=str(out), levers=run.process.levers)
-    assert again.process.controllable_shunts.beta == pytest.approx(2.0)
-    assert again.process.loss.lambda_j == pytest.approx(0.01)
+    # The parameters of a problem are what another one may be loaded with.
+    again = TensioProblem.load(path=str(out), lever_parameters=run.process.levers.parameters)
+    assert again.process.controllable_shunts.parameters.beta == pytest.approx(2.0)
+    assert again.process.loss.parameters.lambda_j == pytest.approx(0.01)
 
 
-def test_use_parameters_invalidates_the_cached_load_flow(ieee118_problem) -> None:
-    """A lever parameter changes what the same decision injects, so the next score must solve again."""
+def test_changing_lever_parameters_solves_again(ieee118_problem) -> None:
+    """A lever parameter changes what the same decision injects, so the next score must solve again, however
+    the parameter was set."""
     process = ieee118_problem.process
-    zero_decision, _ = ieee118_problem.get_zero_decision()
-    ieee118_problem.get_score(decision=zero_decision)
-    assert process._solved_key is not None
-    process.use_parameters(levers=process.levers)  # its own parameters: the problem is left as it was
-    assert process._solved_key is None
+    decision, _ = ieee118_problem.get_zero_decision()
+    saved = process.levers.parameters
+    try:
+        ieee118_problem.get_score(decision=decision)
+        before = process.simulation.solved_at
+        process.levers.parameters = LeverParameters(shunts={"delta_factor": 3.0})
+        ieee118_problem.get_score(decision=decision)
+        assert process.simulation.solved_at != before
+    finally:
+        process.use_parameters(lever_parameters=saved)
 
 
-def test_loss_section_reads_former_name() -> None:
-    """The ``loss`` section of a config is still read under its former name, never under both."""
-    assert loss_section({"loss": {"lambda_j": 0.5}}) == {"lambda_j": 0.5}
-    assert loss_section({"objective_function": {"lambda_j": 0.25}}) == {"lambda_j": 0.25}
-    with pytest.raises(ValueError, match="former name"):
-        loss_section({"loss": {"lambda_j": 0.5}, "objective_function": {"lambda_j": 0.25}})
+def test_use_parameters_replaces_nothing_when_one_is_refused(ieee118_problem) -> None:
+    process = ieee118_problem.process
+    saved = process.levers.parameters
+    with pytest.raises(TypeError, match="LossParameters"):
+        process.use_parameters(lever_parameters=LeverParameters(shunts={"delta_factor": 3.0}),
+                               loss_parameters={"lambda_j": 0.5})
+    assert process.levers.parameters == saved
 
 
 def test_batch_loads_two_topologies(ieee118_problem, ieee300_problem, tmp_path, actor_pool) -> None:
@@ -417,8 +428,8 @@ def test_load_upgrades_version_1(ieee118_problem: TensioProblem, tmp_path) -> No
     loaded = TensioProblem.load(path=str(out))
     expected = ieee118_problem.process.controllable_secondary_voltage_control_zones
     upgraded = loaded.process.controllable_secondary_voltage_control_zones
-    assert upgraded.init_svc_zones_factor == expected.init_svc_zones_factor
-    assert upgraded.delta_svc_zones_factor == expected.delta_svc_zones_factor
+    assert upgraded.parameters == expected.parameters
+    assert upgraded.parameters.delta_factor == pytest.approx(0.01)  # not the default: read from the old names
     assert not hasattr(upgraded, "init_rst_zones_factor")
 
     _assert_loads_without_generator_levers(loaded, ieee118_problem)

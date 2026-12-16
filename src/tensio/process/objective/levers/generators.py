@@ -6,7 +6,6 @@
 #
 """Generator voltage setpoint lever family."""
 import logging
-from collections.abc import Mapping
 
 import numpy as np
 import pandas as pd
@@ -15,6 +14,7 @@ from energnn.graph import HyperEdgeSet
 from pypowsybl.sensitivity import SensitivityVariableType
 
 from .binary import decision_delta
+from .parameters import ContinuousLeverParameters, LeverParameters
 from .preparation import secondary_voltage_control_units
 
 logger = logging.getLogger("tensio")
@@ -30,11 +30,12 @@ def voltage_regulating_generators(network: pn.Network) -> pd.Index:
 
 
 class ControllableGenerators:
-    """Generator voltage setpoints, continuous: ``target_v ← target_v·init_generators_factor +
-    δ·delta_generators_factor·nominal_v``, kept within the voltage limits of the regulated bus.
-    ``delta_generators_factor`` is in per-unit of the nominal voltage per unit of δ (0 freezes the family), so
+    """Generator voltage setpoints, continuous: ``target_v ← target_v·init_factor +
+    δ·delta_factor·nominal_v``, kept within the voltage limits of the regulated bus.
+    ``delta_factor`` is in per-unit of the nominal voltage per unit of δ (0 freezes the family), so
     a step weighs the same on a 20 kV generator and on a 400 kV one. The gradient is linear in δ:
-    ``beta·delta_generators_factor·nominal_v·d(score)/d(target_v)``.
+    ``beta·delta_factor·nominal_v·d(score)/d(target_v)``. ``parameters`` holds the three
+    (:class:`~tensio.process.objective.levers.parameters.ContinuousLeverParameters`).
 
     The setpoint stops at the low and high voltage limits of the regulated bus's voltage level (a voltage
     level without limits leaves it free; a setpoint that starts outside them may stay where it is, not move
@@ -64,13 +65,11 @@ class ControllableGenerators:
     binary = False
     metric_features = ("setpoint_v", "delta_v")
 
-    def __init__(self, df: pd.DataFrame, init_generators_factor: float = 1.0, delta_generators_factor: float = 0.01,
-                 beta: float = 1.0, nominal_v: np.ndarray | None = None, v_min: np.ndarray | None = None,
+    def __init__(self, df: pd.DataFrame, parameters: ContinuousLeverParameters | None = None,
+                 nominal_v: np.ndarray | None = None, v_min: np.ndarray | None = None,
                  v_max: np.ndarray | None = None) -> None:
         self.df = df
-        self.init_generators_factor = init_generators_factor
-        self.delta_generators_factor = delta_generators_factor
-        self.beta = beta
+        self.parameters = getattr(LeverParameters(), self.name) if parameters is None else parameters
         #: Nominal voltage (kV) of each generator's regulated bus; 1 when not given (δ then counts in kV).
         self.nominal_v = np.ones(len(df)) if nominal_v is None else np.asarray(nominal_v, dtype=float)
         #: Voltage limits (kV) of each generator's regulated bus, NaN where the voltage level has none.
@@ -78,8 +77,8 @@ class ControllableGenerators:
         self.v_max = np.full(len(df), np.nan) if v_max is None else np.asarray(v_max, dtype=float)
 
     @classmethod
-    def build(cls, network: pn.Network, generators_df: pd.DataFrame, cfg: Mapping) -> "ControllableGenerators":
-        """Build from a network and the controllable-generators table index (which generators to control).
+    def build(cls, network: pn.Network, generators_df: pd.DataFrame) -> "ControllableGenerators":
+        """Build from a network and the index of *generators_df* (which generators to control).
 
         Drops the listed generators whose setpoint the load flow does not follow: those not regulating
         voltage, and those participating in a secondary voltage control zone, which sets it for them.
@@ -100,7 +99,7 @@ class ControllableGenerators:
         levels = network.get_voltage_levels(attributes=["nominal_v", "low_voltage_limit", "high_voltage_limit"])
         levels = levels.reindex(voltage_level)
         return cls(df=df, nominal_v=levels["nominal_v"].to_numpy(), v_min=levels["low_voltage_limit"].to_numpy(),
-                   v_max=levels["high_voltage_limit"].to_numpy(), **cfg)
+                   v_max=levels["high_voltage_limit"].to_numpy())
 
     def _groups(self) -> tuple[np.ndarray, np.ndarray]:
         """``(group, size)`` per lever: the generators regulating the same bus, and how many they are. A
@@ -112,7 +111,7 @@ class ControllableGenerators:
         return group, counts[group]
 
     def baseline_target_v(self) -> np.ndarray:
-        return self.df["target_v"].to_numpy() * self.init_generators_factor
+        return self.df["target_v"].to_numpy() * self.parameters.init_factor
 
     def bounds(self) -> tuple[np.ndarray, np.ndarray]:
         """``(low, high)`` each setpoint stays within (kV): the voltage limits of its regulated bus, opened
@@ -130,7 +129,7 @@ class ControllableGenerators:
         delta = decision_delta(decision).astype(float)
         group, size = self._groups()
         shift = np.bincount(group, weights=delta, minlength=len(delta))[group] / size
-        return self.baseline_target_v() + shift * self.delta_generators_factor * self.nominal_v
+        return self.baseline_target_v() + shift * self.parameters.delta_factor * self.nominal_v
 
     def target_v(self, decision: HyperEdgeSet) -> np.ndarray:
         """Absolute voltage setpoint (kV) under *decision*."""
@@ -146,7 +145,7 @@ class ControllableGenerators:
         setpoint further past the limit it already sits at."""
         low, high = self.bounds()
         free = self._free_target_v(decision)
-        rising = -np.asarray(gradient, dtype=float) * self.delta_generators_factor > 0.0
+        rising = -np.asarray(gradient, dtype=float) * self.parameters.delta_factor > 0.0
         outward = ((free >= high) & rising) | ((free <= low) & ~rising)
         return np.where(outward, 0.0, gradient)
 
@@ -162,7 +161,7 @@ class ControllableGenerators:
                 "nominal_v": self.nominal_v.copy()}
 
     def relaxation(self, network: pn.Network) -> dict:
-        # A unit of δ is delta_generators_factor·nominal_v kV, and the adjoint gives every generator of a shared
+        # A unit of δ is delta_factor·nominal_v kV, and the adjoint gives every generator of a shared
         # regulated bus the bus's whole sensitivity: split it.
-        return {"binary": False, "z0": self.baseline_target_v(), "factor": self.delta_generators_factor,
-                "scale": self.nominal_v / self._groups()[1], "beta": self.beta}
+        return {"binary": False, "z0": self.baseline_target_v(), "factor": self.parameters.delta_factor,
+                "scale": self.nominal_v / self._groups()[1], "beta": self.parameters.beta}

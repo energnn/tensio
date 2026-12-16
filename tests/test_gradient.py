@@ -26,7 +26,7 @@ from omegaconf import DictConfig
 
 from tensio.problem import TensioProblem
 from tensio.process.objective.gradient import decision_gradient
-from tensio.process.objective.simulation import TENSIO_DEFAULT_PARAMETERS, run_simulation
+from tensio.process.objective.simulation import TENSIO_DEFAULT_PARAMETERS
 from tensio.training.batch import TensioProblemBatch
 from tests.from_files import file_source, problem_from_files
 
@@ -38,10 +38,15 @@ _PATHS = dict(
     secondary_voltage_control_path=os.path.join(_TESTS_DIR, "data", "config", "secondary_voltage_control_zones.csv"),
 )
 _CFG = DictConfig({
-    "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 1.0},
-    "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 1.0},
-    "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-    "loss": {"min_nominal_v": 200.0, "epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    "levers": {"parameters": {
+        "shunts": {"init_factor": 1.0, "delta_factor": 1.0},
+        "lines": {"init_factor": 1.0, "delta_factor": 1.0},
+        "zones": {"init_factor": 1.0, "delta_factor": 0.01},
+    }},
+    "loss": {
+        "selection": {"min_nominal_v": 200.0},
+        "parameters": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    },
 })
 _REFERENCE = np.load(os.path.join(_TESTS_DIR, "data", "ieee118_gradient_reference.npz"))
 _FAMILIES = ("controllable_shunts", "controllable_lines", "controllable_secondary_voltage_control_zones")
@@ -109,9 +114,9 @@ def test_gradient_matches_finite_difference(problem):
             d.hyper_edge_sets[zones_key].feature_array[i, 0] += sign * h
             scores.append(process.get_score(decision=d)[0])
         fd.append((scores[0] - scores[1]) / (2 * h))
-    beta = process.controllable_secondary_voltage_control_zones.beta
+    beta = process.controllable_secondary_voltage_control_zones.parameters.beta
     np.testing.assert_allclose(np.asarray(gradient.hyper_edge_sets[zones_key].feature_array)[:, 0] / beta, fd,
-                               rtol=0.05, err_msg="svc")
+                               rtol=0.05, err_msg="zones")
 
     # Shunts are binary: compare theta = d(score)/dB (the gradient with the relaxation divided out) with a
     # nudge of b_per_section on the switched-on shunts. OLF's network cache ignores b_per_section, so off.
@@ -121,7 +126,7 @@ def test_gradient_matches_finite_difference(problem):
     sections = process.network.get_linear_shunt_compensator_sections(all_attributes=True)
     b = sections["b_per_section"][shunts.df.index].to_numpy()
     g = np.asarray(gradient.hyper_edge_sets["controllable_shunts"].feature_array)[:, 0]
-    theta = g / shunts.delta_shunt_factor / (shunts.beta * sigma * (1 - sigma) * b)
+    theta = g / shunts.parameters.delta_factor / (shunts.parameters.beta * sigma * (1 - sigma) * b)
     saved = dict(TENSIO_DEFAULT_PARAMETERS.provider_parameters)
     TENSIO_DEFAULT_PARAMETERS.provider_parameters = {**saved, "networkCacheEnabled": "false"}
     try:
@@ -133,11 +138,11 @@ def test_gradient_matches_finite_difference(problem):
             scores = []
             for sign in (1, -1):
                 process.network.update_linear_shunt_compensator_sections(id=sid, b_per_section=b0 + sign * eps)
-                run_simulation(process.network)
-                scores.append(process.loss(network=process.network, precomputed_converged=True)[0])
+                process.simulation.run(process.network)
+                scores.append(process.loss(process.network)[0])
             process.network.update_linear_shunt_compensator_sections(id=sid, b_per_section=b0)
             fd_b.append((scores[0] - scores[1]) / (2 * eps))
     finally:
         TENSIO_DEFAULT_PARAMETERS.provider_parameters = saved
-        process._solved_key = None
+        process.simulation.invalidate()
     np.testing.assert_allclose(theta[on], fd_b, rtol=0.1, atol=1e-3, err_msg="shunts")

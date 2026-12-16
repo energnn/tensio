@@ -31,21 +31,17 @@ from tensio.training.metrics import gradient_norm_metrics, merge_member_metrics,
 from tensio.training.sources import FeatureStoreSource, InitResult
 from tests.from_files import file_source
 
-_CFG = DictConfig(
-    {
-        "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 1.0},
-        "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 1.0},
-        "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-        "loss": {
-            "min_nominal_v": 200.0,
-            "epsilon_i": 0.05,
-            "epsilon_v": 0.05,
-            "lambda_i": 1.0,
-            "lambda_v": 1.0,
-            "lambda_j": 0.01,
-        },
-    }
-)
+_CFG = DictConfig({
+    "levers": {"parameters": {
+        "shunts": {"init_factor": 1.0, "delta_factor": 1.0},
+        "lines": {"init_factor": 1.0, "delta_factor": 1.0},
+        "zones": {"init_factor": 1.0, "delta_factor": 0.01},
+    }},
+    "loss": {
+        "selection": {"min_nominal_v": 200.0},
+        "parameters": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    },
+})
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _NETWORK_PATH = os.path.join(_TESTS_DIR, "data", "networks", "ieee118.xiidm")
