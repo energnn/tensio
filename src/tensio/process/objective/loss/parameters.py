@@ -4,18 +4,13 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-"""The parameters of the loss: the half of its description a run may still change."""
+"""The parameters of the loss."""
 from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
 class LossParameters:
-    """The dead-bands and weights of the loss. A problem is created with them and keeps them, but a run may
-    give its own to an instance built earlier. The other half of the loss's description,
-    :class:`~tensio.process.objective.loss.selection.LossSelection`, is fixed when the problem is created.
-
-    It reads straight from a config section, ``LossParameters(**cfg.loss.parameters)``, which refuses a key
-    of the selection: a selection written in a run's config is an error, not a setting silently ignored.
+    """The dead-bands and weights of the loss.
 
     :param epsilon_i: Dead-band of the current term, as a fraction of the permanent limit.
     :param epsilon_v: Dead-band of the voltage term, as a fraction of the voltage range.

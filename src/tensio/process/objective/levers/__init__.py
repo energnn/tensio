@@ -15,10 +15,8 @@ maps δ to its physical action (``inject_decision``) and gives the gradient its 
 logit ``z = z0 + δ·delta_factor``, held within ``±max_logit`` and relaxed by a straight-through sigmoid weighted by ``beta``; the secondary voltage control family moves a zone's target voltage linearly in δ, the generator one a
 generator's voltage setpoint.
 
-The levers are described in two halves, each with one field per family, named by the family's ``name``
-(``shunts``, ``lines``, ``zones``, ``generators``): :class:`LeverSelection` (:mod:`.selection`), which
-elements, fixed when a problem is created, and :class:`LeverParameters` (:mod:`.parameters`), how a decision
-moves them, which a run may still change and each family holds as its ``parameters``.
+:class:`LeverSelection` (:mod:`.selection`) and :class:`LeverParameters` (:mod:`.parameters`) have one field
+per family, named by its ``name`` (``shunts``, ``lines``, ``zones``, ``generators``).
 
 A family's ``key`` names it in the data: its decision hyper-edge set, its ``TensioProcess`` attribute and its
 state in a saved instance. Renaming it changes the saved format: bump :data:`tensio.problem_io.CODE_VERSION`.

@@ -112,9 +112,7 @@ class Levers:
 
     @property
     def parameters(self) -> LeverParameters:
-        """How a decision moves each family (factors, ``beta``, ``max_logit``, ``lookahead``), which each
-        family holds as its own ``parameters``. Setting them replaces all of them and leaves the levers
-        themselves, hence the shape of a decision, as they are."""
+        """How a decision moves each family. Setting them replaces all of them."""
         return LeverParameters(**{family.name: family.parameters for family in self.families})
 
     @parameters.setter

@@ -7,9 +7,8 @@
 """The loss, the last of the objective's three blocks: what a solved network costs.
 
 :class:`Loss` (:mod:`.loss`) evaluates the score over the monitored elements, from terms written once for the
-score and for its gradient. Like the levers, it is described in two halves: :class:`LossSelection`
-(:mod:`.selection`), which elements, fixed when a problem is created, and :class:`LossParameters`
-(:mod:`.parameters`), the dead-bands and weights, which a run may still change. :mod:`.metrics` reports the
+score and for its gradient. :class:`LossSelection` (:mod:`.selection`) says which elements,
+:class:`LossParameters` (:mod:`.parameters`) the dead-bands and weights. :mod:`.metrics` reports the
 violations and monitoring metrics of a solved state; :mod:`.fictitious` finds the reduction injections that
 keep a branch out of the score.
 """

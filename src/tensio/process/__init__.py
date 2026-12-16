@@ -7,10 +7,9 @@
 """The process: the network and its objective (:mod:`tensio.process.objective`: levers, simulation, loss,
 their score and its gradient).
 
-The objective is a chain of three blocks, :class:`Levers`, :class:`Simulation` and :class:`Loss`, described
-alike: a selection, fixed when a problem is created (:class:`LeverSelection`, :class:`LossSelection`; the
-simulation has none, it solves the whole network), and parameters, which a run may still change
-(:class:`LeverParameters`, :class:`SimulationParameters`, :class:`LossParameters`)."""
+A problem is described by the selections and the parameters of the objective's blocks:
+:class:`LeverSelection`, :class:`LeverParameters`, :class:`SimulationParameters`, :class:`LossSelection` and
+:class:`LossParameters`."""
 from .objective.levers import (
     FAMILIES,
     BinaryLeverParameters,

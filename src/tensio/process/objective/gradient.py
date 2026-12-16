@@ -30,12 +30,7 @@ set, the levers a step of that size would switch are switched for real, all toge
 that trial state corrects theirs (:func:`_look_ahead`).
 
 When the load flow diverges there is no operating point to linearise about and :func:`decision_gradient`
-raises: the simulation then sends back its retreat toward the zero decision instead
-(:meth:`Simulation.retreat_gradient <tensio.process.objective.simulation.Simulation.retreat_gradient>`).
-
-A LIBRARY capability, not a descent-loop-only one: a descent loop still catches divergence and calls this, but now the gradient
-methods (``TensioProblem.get_gradient`` and, through it, the batch actors the trainer drives) can return a
-retreat gradient IN PLACE OF RAISING, so a diverged member never crashes a batched/training step.
+raises; ``TensioProcess.get_gradient`` turns that into a retreat.
 """
 from __future__ import annotations
 

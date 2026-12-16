@@ -94,15 +94,19 @@ class TensioProcess:
         (:attr:`Simulation.parameters`) and of the loss (:attr:`Loss.parameters`), all of a block's at once:
         what a run chooses for an instance built earlier. The instance keeps its selections (the levers a
         decision acts on, the elements the loss optimises), which parameters cannot carry. ``None`` keeps
-        the instance's own values."""
-        if lever_parameters is not None:
-            self.levers.parameters = lever_parameters
-        if simulation_parameters is not None:
-            self.simulation.parameters = simulation_parameters
-        if loss_parameters is not None:
-            self.loss.parameters = loss_parameters
-        # A lever parameter changes what the same decision injects: the solved operating point is stale.
-        self.simulation.invalidate()
+        the instance's own values.
+
+        :raises TypeError: If one is not of its block's type; nothing is replaced then.
+        """
+        given = [(self.levers, lever_parameters, LeverParameters),
+                 (self.simulation, simulation_parameters, SimulationParameters),
+                 (self.loss, loss_parameters, LossParameters)]
+        given = [(block, parameters, cls) for block, parameters, cls in given if parameters is not None]
+        for _, parameters, cls in given:
+            if not isinstance(parameters, cls):
+                raise TypeError(f"Expected {cls.__name__}, got {parameters!r}")
+        for block, parameters, _ in given:
+            block.parameters = parameters
 
     @classmethod
     def build(cls, *, network: pn.Network, lever_selection: LeverSelection | None = None,

@@ -4,8 +4,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-"""The parameters of the levers: how a decision moves them, the half of their description a run may still
-change."""
+"""The parameters of the levers: how a decision moves them."""
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, fields
 
@@ -50,13 +49,7 @@ class ContinuousLeverParameters:
 
 @dataclass(frozen=True)
 class LeverParameters:
-    """How a decision moves the levers, one field per lever family (its ``name``). A problem is created with
-    them and keeps them, but a run may give its own to an instance built earlier. The other half of the
-    levers' description, :class:`~tensio.process.objective.levers.selection.LeverSelection`, is fixed when the
-    problem is created.
-
-    It reads straight from a config section, ``LeverParameters(**cfg.levers.parameters)``, which refuses a
-    key of the selection: a selection written in a run's config is an error, not a setting silently ignored.
+    """How a decision moves the levers, one field per lever family (its ``name``).
 
     Each field is the family's parameters, or a mapping of the ones to change from that family's defaults:
     ``LeverParameters(shunts={"beta": 2.0}, generators={"delta_factor": 0.02})``.

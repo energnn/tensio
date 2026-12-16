@@ -17,11 +17,8 @@ FamilySelection = bool | Sequence[str] | pd.DataFrame
 
 @dataclass(frozen=True, eq=False)
 class LeverSelection:
-    """Which elements a decision acts on, one field per lever family (its ``name``): the half of the levers'
-    description that fixes the shape of the context and of the decision, so it is chosen once, when the
-    problem is created, and stays with it. The other half,
-    :class:`~tensio.process.objective.levers.parameters.LeverParameters`, is what a run may still change. It
-    reads straight from a config section: ``LeverSelection(**cfg.levers.selection)``.
+    """Which elements a decision acts on, one field per lever family (its ``name``). It fixes the shape of the
+    context and of the decision, so it stays with the problem.
 
     ``LeverSelection()`` opens every linear shunt compensator, every secondary voltage control zone the
     network carries and every voltage-regulating generator no zone drives. Each family takes ``True`` (all),

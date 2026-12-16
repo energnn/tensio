@@ -342,14 +342,29 @@ def test_save_load_round_trip(problem: TensioProblem, tmp_path, iidm_format: str
     assert again.process.loss.parameters.lambda_j == pytest.approx(0.01)
 
 
-def test_use_parameters_invalidates_the_cached_load_flow(ieee118_problem) -> None:
-    """A lever parameter changes what the same decision injects, so the next score must solve again."""
+def test_changing_lever_parameters_solves_again(ieee118_problem) -> None:
+    """A lever parameter changes what the same decision injects, so the next score must solve again, however
+    the parameter was set."""
     process = ieee118_problem.process
-    zero_decision, _ = ieee118_problem.get_zero_decision()
-    ieee118_problem.get_score(decision=zero_decision)
-    assert process.simulation.solved_at is not None
-    process.use_parameters(lever_parameters=process.levers.parameters)  # its own: the problem is left as it was
-    assert process.simulation.solved_at is None
+    decision, _ = ieee118_problem.get_zero_decision()
+    saved = process.levers.parameters
+    try:
+        ieee118_problem.get_score(decision=decision)
+        before = process.simulation.solved_at
+        process.levers.parameters = LeverParameters(shunts={"delta_factor": 3.0})
+        ieee118_problem.get_score(decision=decision)
+        assert process.simulation.solved_at != before
+    finally:
+        process.use_parameters(lever_parameters=saved)
+
+
+def test_use_parameters_replaces_nothing_when_one_is_refused(ieee118_problem) -> None:
+    process = ieee118_problem.process
+    saved = process.levers.parameters
+    with pytest.raises(TypeError, match="LossParameters"):
+        process.use_parameters(lever_parameters=LeverParameters(shunts={"delta_factor": 3.0}),
+                               loss_parameters={"lambda_j": 0.5})
+    assert process.levers.parameters == saved
 
 
 def test_batch_loads_two_topologies(ieee118_problem, ieee300_problem, tmp_path, actor_pool) -> None:

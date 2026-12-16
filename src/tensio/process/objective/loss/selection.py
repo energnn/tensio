@@ -120,10 +120,7 @@ def select_monitored_elements(
 
 @dataclass(frozen=True, eq=False)
 class LossSelection:
-    """Which elements the loss optimises: the half of its description that is fixed when the problem is
-    created and stays with it. The other half, :class:`~tensio.process.objective.loss.parameters.LossParameters`,
-    is what a run may still change. It reads straight from a config section:
-    ``LossSelection(**cfg.loss.selection)``.
+    """Which elements the loss optimises. It stays with the problem.
 
     ``LossSelection()`` optimises every line, two-winding transformer and bus of the network.
 

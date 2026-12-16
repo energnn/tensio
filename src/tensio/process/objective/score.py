@@ -41,7 +41,8 @@ def ensure_solved(process: "TensioProcess", decision: Graph, report_node=None) -
     reused. This is what makes the descent's get_score and get_gradient at the same decision share a single
     load flow instead of each running its own. Returns whether the (new or reused) operating point converged.
     """
-    key, simulation = decision_key(decision), process.simulation
+    # With the lever parameters: they change what the same decision injects.
+    key, simulation = (decision_key(decision), process.levers.parameters), process.simulation
     if simulation.solved_at != key:
         # The network's lever state is about to change: any previously-solved operating point is stale, even
         # if an injection below raises halfway.

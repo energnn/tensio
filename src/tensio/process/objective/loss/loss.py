@@ -113,8 +113,7 @@ class Loss:
 
     @property
     def parameters(self) -> LossParameters:
-        """The dead-bands and weights. Setting them replaces all of them and leaves the monitored elements
-        as they are."""
+        """The dead-bands and weights. Setting them replaces all of them."""
         return self._parameters
 
     @parameters.setter

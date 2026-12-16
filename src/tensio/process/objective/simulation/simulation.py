@@ -4,8 +4,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-"""The simulation of a network: its AC load flow, the adjoint of that load flow, and what it sends back when
-the load flow gives no operating point."""
+"""The simulation of a network: its AC load flow and the adjoint of that load flow."""
 import copy
 
 import numpy as np
@@ -22,22 +21,15 @@ class Simulation:
     """The simulation, the second of the objective's three blocks: between the levers, which inject a
     decision into the network, and the loss, which reads what the solved network costs.
 
-    * Forward, :meth:`run`: one AC load flow of the network as the levers left it.
-    * Backward, :meth:`adjoint`: the loss's cotangents contracted through that load flow into the
-      sensitivity of the score to each lever's physical variable. When the load flow gave no operating
-      point to linearise about, there is nothing to contract: :meth:`retreat_gradient` is what the
-      simulation sends back instead.
-
-    It remembers which decision the network is solved at (:attr:`solved_at`), so that a score and a gradient
-    at the same decision share one load flow.
+    It remembers what the network is solved at (:attr:`solved_at`), so that a score and a gradient at the same
+    decision share one load flow.
 
     :param parameters: The simulation's parameters, ``None`` = their defaults.
     """
 
     def __init__(self, parameters: SimulationParameters | None = None):
         self.parameters = SimulationParameters() if parameters is None else parameters
-        #: The key of the decision the network is injected AND solved at (:meth:`run` with ``at``); ``None``
-        #: when that is unknown, which :meth:`invalidate` makes it.
+        #: What the network is injected and solved at (:meth:`run` with ``at``), ``None`` when unknown.
         self.solved_at: tuple | None = None
         #: Whether the load flow at :attr:`solved_at` converged, and its number of iterations.
         self.converged: bool = False
@@ -55,17 +47,15 @@ class Simulation:
         self._parameters = parameters
 
     def invalidate(self) -> None:
-        """Forget which decision the network is solved at: what is injected in it is about to change, or
-        means something else (the levers' parameters changed)."""
+        """Forget what the network is solved at: what is injected in it is about to change."""
         self.solved_at = None
         self.n_iterations = float("nan")
 
     def run(self, network: pn.Network, *, at: tuple | None = None, report_node=None) -> bool:
         """One AC load flow of *network* as it is; returns whether it converged.
 
-        :param at: The key of the decision the levers just injected. The network is then remembered as
-            solved there (:attr:`solved_at`, :attr:`converged`, :attr:`n_iterations`). ``None`` solves the
-            network without recording anything.
+        :param at: The key of what the levers just injected, recorded with the result as :attr:`solved_at`.
+            ``None`` records nothing.
         :param report_node: Optional pypowsybl ``ReportNode`` to capture the load flow's OLF trace (outer-loop
             / Newton-Raphson messages), e.g. to diagnose a divergence.
         """
@@ -85,8 +75,7 @@ class Simulation:
         return run_adjoint_fused(network, bus_index, branch_index, families, ybar)
 
     def retreat_gradient(self, decision: Graph) -> Graph:
-        """What the simulation sends back when the load flow at *decision* gives no operating point: the
-        retreat toward the zero decision, ``retreat_scale·decision`` (:func:`retreat_gradient`)."""
+        """The gradient to use when the load flow at *decision* fails (:class:`SimulationParameters`)."""
         return retreat_gradient(decision, scale=self.parameters.retreat_scale)
 
 
