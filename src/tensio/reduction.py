@@ -17,7 +17,7 @@ level adjacency graph) to the home area is ``<= n_hops``.
 
 This is an approximation: the network removed beyond ``n_hops`` is frozen into boundary injections at the
 base operating point, so its reaction past the cut is not modelled. Reduce the raw imported network, then
-create the problem on it (:meth:`tensio.problem.TensioProblem.create`); the loss keeps the branches next to
+create the problem on it (:class:`tensio.problem.TensioProblem`); the loss keeps the branches next to
 a large boundary injection out of the score (:mod:`tensio.process.objective.loss.fictitious`).
 """
 import collections

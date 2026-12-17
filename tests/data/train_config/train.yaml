@@ -104,7 +104,8 @@ trainer:
 #               lever selection of the tests comes from their CSV files;
 #   parameters: baked into each instance at dataset-build time, and given again by the run (LeverParameters,
 #               SimulationParameters, LossParameters):
-#               TensioProblemLoader(lever_parameters=..., simulation_parameters=..., loss_parameters=...).
+#               FeatureStoreProblemLoader(dataset, client, batch_size, lever_parameters=...,
+#                                         simulation_parameters=..., loss_parameters=...).
 # ---------------------------------------------------------------------------
 problem:
   levers:

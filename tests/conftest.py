@@ -8,9 +8,11 @@
 
 import os
 
-# Propagate src/ to subprocesses (e.g. Ray workers) so they can import tensio.
-_SRC = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src"))
-os.environ["PYTHONPATH"] = ":".join(filter(None, [_SRC, os.environ.get("PYTHONPATH", "")]))
+# Propagate src/ and the project root to subprocesses (e.g. Ray workers) so they can import tensio, and the
+# test helpers an actor is handed (tests.local_feature_store).
+_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+_SRC = os.path.join(_ROOT, "src")
+os.environ["PYTHONPATH"] = ":".join(filter(None, [_SRC, _ROOT, os.environ.get("PYTHONPATH", "")]))
 
 
 import pandas as pd

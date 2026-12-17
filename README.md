@@ -5,7 +5,7 @@ import pypowsybl.network as pn
 from tensio import TensioProblem
 
 network = pn.create_ieee118()
-problem = TensioProblem.create(network)
+problem = TensioProblem(network)
 
 decision, _ = problem.get_zero_decision()
 score, _ = problem.get_score(decision=decision)

@@ -5088,7 +5088,6 @@ name = "tensio"
 source = { editable = "." }
 dependencies = [
     { name = "energnn" },
-    { name = "energnn-feature-store-client" },
     { name = "flatdict" },
     { name = "hydra-core" },
     { name = "jax", version = "0.10.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -5103,6 +5102,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+feature-store = [
+    { name = "energnn-feature-store-client" },
+]
 gpu = [
     { name = "energnn" },
 ]
@@ -5113,13 +5115,14 @@ dev = [
     { name = "pytest-cov" },
     { name = "pytest-timeout" },
     { name = "ruff" },
+    { name = "tensio", extra = ["feature-store"] },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "energnn", specifier = ">=0.5.0" },
     { name = "energnn", extras = ["gpu"], marker = "extra == 'gpu'" },
-    { name = "energnn-feature-store-client", specifier = ">=0.1.0" },
+    { name = "energnn-feature-store-client", marker = "extra == 'feature-store'", specifier = ">=0.1.0" },
     { name = "flatdict" },
     { name = "hydra-core" },
     { name = "jax", specifier = ">=0.10.2" },
@@ -5130,7 +5133,7 @@ requires-dist = [
     { name = "pypowsybl-to-energnn", specifier = ">=0.1.0" },
     { name = "ray", specifier = ">=2.46.0" },
 ]
-provides-extras = ["gpu"]
+provides-extras = ["feature-store", "gpu"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -5138,6 +5141,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=6.0.0" },
     { name = "pytest-timeout", specifier = ">=2.4.0" },
     { name = "ruff" },
+    { name = "tensio", extras = ["feature-store"] },
 ]
 
 [[package]]

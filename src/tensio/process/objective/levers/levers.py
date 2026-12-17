@@ -54,7 +54,7 @@ class Levers:
     :class:`~tensio.process.objective.levers.selection.LeverSelection` chose (``controllable_shunts``,
     ``controllable_lines``, ``controllable_secondary_voltage_control_zones`` and ``controllable_generators``,
     whose ``df`` lists the levers), and their :attr:`parameters`. :meth:`build` makes them from that
-    description, which :meth:`TensioProblem.create <tensio.problem.TensioProblem.create>` does. The object
+    description, which :class:`~tensio.problem.TensioProblem` does. The object
     maps a decision to its physical action (:meth:`inject_decision`).
 
     :param families: The built families, in decision order (:data:`FAMILIES`).

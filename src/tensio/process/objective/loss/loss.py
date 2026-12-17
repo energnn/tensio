@@ -86,7 +86,7 @@ class Loss:
     :class:`~tensio.process.objective.loss.selection.LossSelection` chose (``lines_to_optimize``,
     ``twt_to_optimize`` and ``bus_to_optimize`` enter the score, ``lines_excluded`` and ``twt_excluded`` are
     only reported), and its :attr:`parameters`. :meth:`build` makes it from that description, which
-    :meth:`TensioProblem.create <tensio.problem.TensioProblem.create>` does.
+    :class:`~tensio.problem.TensioProblem` does.
 
     :param elements: The tables of the monitored elements (:meth:`LossSelection.select
         <tensio.process.objective.loss.selection.LossSelection.select>`).

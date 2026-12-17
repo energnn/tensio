@@ -9,9 +9,8 @@
 Covers two *different* topologies — IEEE-118 (the main fixture) and IEEE-300 — so the serialisation is
 exercised on networks of very different size/shape. For each, the instance is serialised in every
 supported IIDM format and reloaded; the reconstruction must be faithful (same context, a finite gradient
-over every lever family, the run's loss weights and lever parameters taken at load). A final
-test assembles a heterogeneous [IEEE-118, IEEE-300] batch straight from saved instances — the loader's
-path (``TensioProblemBatch.create`` -> ``SavedSource`` -> ``TensioProblem.load``).
+over every lever family, the run's loss weights and lever parameters taken at load). Batches made of
+saved instances are those of a feature store: tests/test_feature_store.py.
 
 IEEE-300 is made load-flow-suitable on the fly (``_ieee300_tensio_network``) by disabling ratio-tap-changer
 regulation (the scoring load-flow params set ``transformer_voltage_control_on``, which does not converge on
@@ -133,8 +132,7 @@ def _to_former_layout(out, state: dict, code_version: int, problem_metadata: dic
 
 def test_save_as_zip_with_readable_metadata(tmp_path) -> None:
     """A path ending in .zip gives the archive; its metadata is readable alone and it loads back."""
-    problem = TensioProblem.create(pn.load(_IEEE118[0]), name="instance_a", config_id="cfg",
-                                   filter_tags={"region": "north"})
+    problem = TensioProblem(pn.load(_IEEE118[0]))
     ctx0, _ = problem.get_context()
     out = tmp_path / "sub" / "instance.zip"
     problem.save(path=str(out))
@@ -148,28 +146,17 @@ def test_save_as_zip_with_readable_metadata(tmp_path) -> None:
     assert metadata["format"] == FORMAT_NAME and metadata["code_version"] == CODE_VERSION
     assert metadata["network"] == {"file": "network.biidm", "iidm_format": "BIIDM"}
     assert metadata["levers"] == {family.key: len(family.df) for family in problem.process.families}
-    assert metadata["problem_metadata"]["name"] == "instance_a"
-    assert metadata["problem_metadata"]["filter_tags"] == {"region": "north"}
+    assert metadata["problem_metadata"] is None  # a problem belongs to no feature store
     assert metadata["created"].endswith("+00:00")
 
     loaded = TensioProblem.load(path=str(out))
+    assert type(loaded) is TensioProblem
     _assert_context_equal(ctx0, loaded.get_context()[0])
-    assert loaded.get_metadata()["name"] == "instance_a"
-    assert loaded.get_metadata()["context_shape"] == metadata["problem_metadata"]["context_shape"]
-    assert loaded.get_metadata() == problem.get_metadata()
-    assert problem.get_metadata()["code_version"] == CODE_VERSION
-    assert problem.get_metadata()["decision_shape"] == problem.get_zero_decision()[0].true_shape.to_jsonable_dict()
+    _assert_context_equal(problem.get_zero_decision()[0], loaded.get_zero_decision()[0])
 
 
-def test_problem_without_name_has_no_metadata(ieee118_problem: TensioProblem) -> None:
-    with pytest.raises(ValueError, match="name"):
-        ieee118_problem.get_metadata()
-
-
-@pytest.mark.parametrize("kwargs", [{"config_id": "cfg"}, {"filter_tags": {"region": "north"}}])
-def test_create_refuses_metadata_without_a_name(kwargs) -> None:
-    with pytest.raises(ValueError, match="give a name"):
-        TensioProblem.create(pn.create_ieee14(), **kwargs)
+def test_a_problem_carries_nothing_of_a_feature_store(ieee118_problem: TensioProblem) -> None:
+    assert not hasattr(ieee118_problem, "get_metadata") and not hasattr(ieee118_problem, "metadata")
 
 
 def test_read_metadata_does_not_load_the_instance(ieee118_problem: TensioProblem, tmp_path, monkeypatch) -> None:
@@ -200,7 +187,6 @@ def test_load_reads_version_3(ieee118_problem: TensioProblem, tmp_path) -> None:
     assert metadata["network"] == {"file": "network.jiidm.gz", "iidm_format": "JIIDM"}
     loaded = TensioProblem.load(path=archive)
     _assert_context_equal(ctx0, loaded.get_context()[0])
-    assert loaded.get_metadata()["name"] == "old"
     assert len(loaded.process.controllable_generators.df) == len(ieee118_problem.process.controllable_generators.df)
 
 
@@ -365,49 +351,6 @@ def test_use_parameters_replaces_nothing_when_one_is_refused(ieee118_problem) ->
         process.use_parameters(lever_parameters=LeverParameters(shunts={"delta_factor": 3.0}),
                                loss_parameters={"lambda_j": 0.5})
     assert process.levers.parameters == saved
-
-
-def test_batch_loads_two_topologies(ieee118_problem, ieee300_problem, tmp_path, actor_pool) -> None:
-    """A heterogeneous [IEEE-118, IEEE-300] batch assembles straight from saved instances — the loader's
-    path: TensioProblemBatch.create -> SavedSource -> TensioProblem.load."""
-    from energnn.graph import max_shape
-
-    from tensio.training.batch import TensioProblemBatch
-    from tensio.training.collation import normalize_shape
-    from tensio.training.sources import SavedSource
-
-    path_118 = tmp_path / "member_ieee118"
-    path_300 = tmp_path / "member_ieee300"
-    ieee118_problem.save(path=str(path_118), iidm_format="JIIDM")
-    ieee300_problem.save(path=str(path_300), iidm_format="JIIDM")
-
-    # Per-family max shape across the two topologies (what the dataset would carry).
-    contexts = [ieee118_problem.get_context()[0], ieee300_problem.get_context()[0]]
-    zero_decisions = [ieee118_problem.get_zero_decision()[0], ieee300_problem.get_zero_decision()[0]]
-    context_max_shape = normalize_shape(max_shape([c.true_shape for c in contexts]))
-    zero_decision_max_shape = normalize_shape(max_shape([z.true_shape for z in zero_decisions]))
-
-    batch = TensioProblemBatch.create(
-        [SavedSource(str(path_118)), SavedSource(str(path_300))],
-        actor_pool,
-        context_max_shape=context_max_shape,
-        zero_decision_max_shape=zero_decision_max_shape,
-    )
-
-    # Padding is the per-family max across the two very different networks.
-    hes = batch.context.hyper_edge_sets
-    assert hes["controllable_shunts"].n_obj == 14  # IEEE-300 drives it (14 > 118's 13)
-    assert hes["controllable_lines"].n_obj == 8     # IEEE-300 drives it (8 > 118's 4)
-    assert hes["controllable_secondary_voltage_control_zones"].n_obj == 3
-    assert batch.context.is_batch
-
-    grad, _ = batch.get_gradient(decision=batch.zero_decision)
-    assert grad.is_batch
-    assert _DECISION_FAMILIES <= set(grad.hyper_edge_sets)
-    l2 = np.sqrt(
-        sum(float(np.nansum(np.asarray(h.feature_array) ** 2)) for h in grad.hyper_edge_sets.values())
-    )
-    assert np.isfinite(l2) and l2 > 0.0
 
 
 def test_load_upgrades_version_1(ieee118_problem: TensioProblem, tmp_path) -> None:

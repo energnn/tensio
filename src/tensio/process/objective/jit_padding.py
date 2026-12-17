@@ -42,7 +42,7 @@ def as_scalar(x) -> float:
 
 def target_len(actual: int, pad: int | None) -> int:
     """The length to compile the jits at: the DATASET-wide max the process carries (``process.jit_pad_shapes``,
-    from the feature-store dataset metadata, set by the training loader) -> one compilation for the whole run.
+    set by the loader) -> one compilation for the whole run.
     Without it (a single problem: run_descent, tests) the instance's own length. Never below *actual*, which
     would truncate real readings: an instance above the dataset max keeps its length, and compiles again."""
     if pad is None:

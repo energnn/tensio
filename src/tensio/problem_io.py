@@ -14,12 +14,12 @@ The zero decision is not stored: it is re-derived from the context. Instances wr
 still read.
 """
 import datetime
-import inspect
 import json
 import logging
 import os
 import pickle
 import tempfile
+from collections.abc import Mapping
 from dataclasses import asdict, fields
 from importlib import metadata as importlib_metadata
 from zipfile import ZIP_DEFLATED, ZipFile, is_zipfile
@@ -168,9 +168,11 @@ def _tensio_version() -> str | None:
         return None
 
 
-def instance_metadata(*, process: TensioProcess, metadata, iidm_format: str, network_file: str) -> dict:
+def instance_metadata(*, process: TensioProcess, problem_metadata: Mapping | None, iidm_format: str,
+                      network_file: str) -> dict:
     """The content of an instance's ``metadata.json``. ``levers`` is the number of levers per family,
-    ``problem_metadata`` the feature-store metadata when attached, else ``null``."""
+    ``problem_metadata`` what a feature store knows the instance by
+    (:class:`tensio.feature_store.FeatureStoreProblem`), else ``null``."""
     return {
         "format": FORMAT_NAME,
         "code_version": CODE_VERSION,
@@ -178,13 +180,15 @@ def instance_metadata(*, process: TensioProcess, metadata, iidm_format: str, net
         "created": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "network": {"file": network_file, "iidm_format": iidm_format},
         "levers": {family.key: int(len(family.df)) for family in process.families},
-        "problem_metadata": None if metadata is None else dict(metadata),
+        "problem_metadata": None if problem_metadata is None else dict(problem_metadata),
     }
 
 
-def write_instance(path: str, *, process: TensioProcess, context: Graph, metadata, iidm_format: str = "BIIDM") -> None:
+def write_instance(path: str, *, process: TensioProcess, context: Graph, problem_metadata: Mapping | None = None,
+                   iidm_format: str = "BIIDM") -> None:
     """Write an instance at *path*: a ``.zip`` archive when *path* ends in ``.zip``, else a directory.
 
+    :param problem_metadata: The ``problem_metadata`` of its ``metadata.json`` (:func:`instance_metadata`).
     :param iidm_format: ``"BIIDM"`` (default), ``"JIIDM"`` or ``"XIIDM"``.
     :raises ValueError: If *iidm_format* is not one of the supported formats.
     """
@@ -194,7 +198,8 @@ def write_instance(path: str, *, process: TensioProcess, context: Graph, metadat
     path = os.fspath(path)
     network_file = f"network.{_IIDM_EXT[fmt]}"
     description = json.dumps(
-        instance_metadata(process=process, metadata=metadata, iidm_format=fmt, network_file=network_file), indent=4)
+        instance_metadata(process=process, problem_metadata=problem_metadata, iidm_format=fmt,
+                          network_file=network_file), indent=4)
     state = {
         _LOSS_STATE_KEY: _loss_state(process.loss),
         **{family.key: _family_state(family) for family in process.families},
@@ -260,13 +265,12 @@ def read_metadata(path: str) -> dict:
             "problem_metadata": description}
 
 
-def read_instance(path: str) -> tuple[TensioProcess, Graph, object]:
-    """``(process, context, metadata)`` of the instance at *path*, a ``.zip`` archive or a directory.
+def read_instance(path: str) -> tuple[TensioProcess, Graph]:
+    """``(process, context)`` of the instance at *path*, a ``.zip`` archive or a directory. Its
+    ``problem_metadata`` is read apart (:func:`read_metadata`).
 
-    The feature store's ``download_dataset`` writes each instance as a zip FILE (it downloads with
-    ``unzip=False``), so training reads those directly — mirroring ContingencyProblem.load. Because
-    ``pn.load`` needs a real filesystem path for the network, a zip is extracted to a temp directory first.
-    *metadata* is the feature-store one, ``None`` when the instance carries none.
+    Because ``pn.load`` needs a real filesystem path for the network, a zip is extracted to a temp directory
+    first.
 
     :raises ValueError: If the on-disk code version is not one that is read (see :data:`CODE_VERSION`).
     """
@@ -279,13 +283,12 @@ def read_instance(path: str) -> tuple[TensioProcess, Graph, object]:
     return _read_dir(path)
 
 
-def _read_dir(path: str) -> tuple[TensioProcess, Graph, object]:
+def _read_dir(path: str) -> tuple[TensioProcess, Graph]:
     """:func:`read_instance` from an unpacked directory."""
     with open(os.path.join(path, STATE_FILE), "rb") as f:
         state = pickle.load(f)
 
     description = read_metadata(path)
-    raw_metadata = description["problem_metadata"]
     # Before version 4, ``meta`` was kept in the state.
     meta = state["meta"] = {"code_version": description["code_version"],
                             "iidm_format": description["network"]["iidm_format"],
@@ -316,13 +319,4 @@ def _read_dir(path: str) -> tuple[TensioProcess, Graph, object]:
         if meta["code_version"] in (3, CODE_VERSION):
             logger.warning("Serialised TensioProblem has no saved context; rebuilding it from the network.")
         context = process.extract_context()
-
-    metadata = None
-    if raw_metadata is not None:
-        from energnn_feature_store_client import ProblemMetadata
-
-        raw = raw_metadata
-        known = inspect.signature(ProblemMetadata.__init__).parameters
-        metadata = ProblemMetadata(**{k: v for k, v in raw.items() if k in known})
-        metadata.update({k: v for k, v in raw.items() if k not in known})
-    return process, context, metadata
+    return process, context

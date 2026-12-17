@@ -5,20 +5,23 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 
+"""The batch of problems energnn trains on: one problem per network, each in its own Ray actor."""
 import logging
 import time
+from collections.abc import Sequence
 
+import pypowsybl.network as pn
 import ray
 from energnn.graph import Graph, GraphShape, collate_graphs, max_shape
 from energnn.problem import ProblemBatch
 
 from ..graphs import TensioGraphs
-from ..process import LeverParameters, LossParameters, SimulationParameters
+from ..process import LeverParameters, LeverSelection, LossParameters, LossSelection, SimulationParameters
 from .actor import TensioActorPool
 from .collation import normalize_shape, pad_for_collation, split
 from .lever_metrics import aggregate_switching_counts
 from .metrics import gradient_norm_metrics, merge_member_metrics
-from .sources import FeatureStoreSource, FileSource, SavedSource, summarize_failures
+from .sources import network_sources, summarize_failures
 
 logger = logging.getLogger("tensio")
 driver_logger = logging.getLogger(__name__)
@@ -29,40 +32,107 @@ class BatchInitError(RuntimeError):
 
 
 class TensioProblemBatch(TensioGraphs, ProblemBatch):
-    """Batch of :class:`~tensio.problem.TensioProblem` instances running as Ray actors.
+    """A batch of :class:`~tensio.problem.TensioProblem`, one per network, compliant with the
+    :class:`~energnn.problem.ProblemBatch` API. A list of pypowsybl networks is all it takes::
 
-    Orchestrates parallel computation across the actors of a
-    :class:`~tensio.training.actor.TensioActorPool`. Context and decision graphs are padded to a common maximum
-    shape, then collated into a single batched graph for GNN processing.
+        batch = TensioProblemBatch(networks)
 
-    :param actors: The actors that host a member, in batch order.
-    :param context: Collated context graph for the whole batch.
-    :param max_context_shape: Padding shape used for context graphs.
-    :param zero_decision: Collated zero-decision graph for the whole batch.
-    :param max_zero_decision_shape: Padding shape used for decision graphs.
+    Each member runs in its own Ray actor (:class:`~tensio.training.actor.TensioProblemRay`), which builds
+    ``TensioProblem(network, ...)`` on a copy of its network: the caller's networks are left untouched. The
+    contexts and the decisions are padded to the largest member's and collated into one graph.
+
+    A member whose problem cannot be built is dropped and logged: :attr:`names` and :attr:`failures` say
+    which.
+
+    :param networks: The pypowsybl networks, one member each.
+    :param lever_selection: Which levers a decision acts on (:class:`~tensio.process.LeverSelection`): one
+        for all the networks or a sequence of them, one per network. ``None`` = ``LeverSelection()``.
+    :param lever_parameters: How a decision moves them, for all the members
+        (:class:`~tensio.process.LeverParameters`). ``None`` = ``LeverParameters()``.
+    :param simulation_parameters: The parameters of the simulation, for all the members
+        (:class:`~tensio.process.SimulationParameters`). ``None`` = ``SimulationParameters()``.
+    :param loss_selection: Which elements the loss optimises (:class:`~tensio.process.LossSelection`): one
+        for all the networks or a sequence of them, one per network. ``None`` = ``LossSelection()``.
+    :param loss_parameters: The dead-bands and weights of the loss, for all the members
+        (:class:`~tensio.process.LossParameters`). ``None`` = ``LossParameters()``.
     :param context_metrics: Whether ``get_context(step_with_metrics=True)`` returns full context stats.
+    :param actor_pool: The pool whose actors host the members, at least one per network
+        (:class:`~tensio.training.actor.TensioActorPool`, which sets their size). ``None``: a new pool of one
+        actor per network.
+    :raises BatchInitError: If no member could be built.
+    :raises ValueError: If *actor_pool* has fewer actors than there are networks.
 
-    Built by :meth:`create`, which also sets ``names`` (the members, in batch order) and ``failures`` (the
-    ``InitResult`` of each source that failed to load, its member dropped).
+    A batch belongs to no feature store: :class:`tensio.feature_store.FeatureStoreProblemBatch` is the one
+    whose members are instances of one.
     """
 
-    def __init__(
-        self,
-        actors: list,
-        context: Graph,
-        max_context_shape: GraphShape,
-        zero_decision: Graph,
-        max_zero_decision_shape: GraphShape,
-        context_metrics: bool = False,
-    ):
-        self.actors = list(actors)
-        self.context = context
-        self.max_context_shape = max_context_shape
-        self.zero_decision = zero_decision
-        self.max_zero_decision_shape = max_zero_decision_shape
+    def __init__(self, networks: Sequence[pn.Network], *,
+                 lever_selection: LeverSelection | Sequence[LeverSelection] | None = None,
+                 lever_parameters: LeverParameters | None = None,
+                 simulation_parameters: SimulationParameters | None = None,
+                 loss_selection: LossSelection | Sequence[LossSelection] | None = None,
+                 loss_parameters: LossParameters | None = None,
+                 context_metrics: bool = False,
+                 actor_pool: TensioActorPool | None = None):
+        sources = network_sources(networks, lever_selection=lever_selection, lever_parameters=lever_parameters,
+                                  simulation_parameters=simulation_parameters, loss_selection=loss_selection,
+                                  loss_parameters=loss_parameters)
+        self._load(sources, context_metrics=context_metrics, actor_pool=actor_pool)
+
+    @classmethod
+    def _from_sources(cls, sources: list, **options) -> "TensioProblemBatch":
+        """The batch of *sources* (:mod:`tensio.training.sources`), with the options of :meth:`_load`: how a
+        loader builds its batches, padded to the shapes of its whole dataset."""
+        batch = cls.__new__(cls)
+        batch._load(sources, **options)
+        return batch
+
+    def _load(self, sources: list, *, context_metrics: bool = False, actor_pool: TensioActorPool | None = None,
+              context_max_shape: GraphShape | None = None, zero_decision_max_shape: GraphShape | None = None,
+              jit_pad_shapes: dict | None = None) -> None:
+        """Make this the batch of *sources*, each loaded by its own actor, the first ``len(sources)`` of
+        *actor_pool*.
+
+        :param context_max_shape: Context padding shape; ``None``: the largest member's.
+        :param zero_decision_max_shape: Decision padding shape; ``None``: the largest member's.
+        :param jit_pad_shapes: Dataset-wide padding targets of the gradient's jits, set on every member.
+        """
+        if actor_pool is None:
+            actor_pool = TensioActorPool(max_actors=max(len(sources), 1))
+        elif actor_pool.max_actors < len(sources):
+            raise ValueError(f"A batch needs one actor per member: the pool has {actor_pool.max_actors} actor(s) "
+                             f"for {len(sources)} source(s).")
+        actors = actor_pool.actors[: len(sources)]
+        results = ray.get([actor.initialize.remote(source=source, jit_pad_shapes=jit_pad_shapes)
+                           for actor, source in zip(actors, sources)])
+        failures = [result for result in results if not result.success]
+        good = [(actor, result.name) for actor, result in zip(actors, results) if result.success]
+        if failures:
+            driver_logger.warning("%d/%d batch member(s) failed to load and were dropped: %s",
+                                  len(failures), len(results), summarize_failures(failures))
+        if not good:
+            raise BatchInitError(f"no batch member loaded: {summarize_failures(failures)}")
+
+        #: The actors that host the members, in batch order.
+        self.actors = [actor for actor, _ in good]
+        #: The members, in batch order.
+        self.names = [name for _, name in good]
+        #: The ``InitResult`` of each source that failed to load, its member dropped.
+        self.failures = failures
         self.context_metrics = context_metrics
-        self.names: list[str] = []
-        self.failures: list = []
+
+        def collated(graphs: list[Graph], shape: GraphShape | None) -> tuple[Graph, GraphShape]:
+            shape = shape if shape is not None else normalize_shape(max_shape([g.true_shape for g in graphs]))
+            pad_for_collation(graphs, shape)
+            return collate_graphs(graphs), shape
+
+        #: The collated context of the members, and the shape each was padded to.
+        self.context, self.max_context_shape = collated(
+            [g for g, _ in ray.get([actor.get_context.remote() for actor in self.actors])], context_max_shape)
+        #: The collated zero decision of the members, and the shape each was padded to.
+        self.zero_decision, self.max_zero_decision_shape = collated(
+            [g for g, _ in ray.get([actor.get_zero_decision.remote() for actor in self.actors])],
+            zero_decision_max_shape)
 
     def _score_decision_list(
         self, *, decision_list: list[Graph], step_with_metrics: bool = False, step: int | None = None
@@ -73,80 +143,6 @@ class TensioProblemBatch(TensioGraphs, ProblemBatch):
         ])
         scores, metrics_list = zip(*score_metrics_list)
         return list(scores), aggregate_switching_counts(merge_member_metrics(list(metrics_list)))
-
-    @classmethod
-    def _collate(cls, actors: list, max_context_shape: GraphShape | None,
-                 max_zero_decision_shape: GraphShape | None, context_metrics: bool) -> "TensioProblemBatch":
-        """The batch of the initialised *actors*: their contexts and zero decisions padded to the given shapes
-        (``None``: the largest member's) and collated."""
-        def collated(graphs: list[Graph], shape: GraphShape | None) -> tuple[Graph, GraphShape]:
-            shape = shape if shape is not None else normalize_shape(max_shape([g.true_shape for g in graphs]))
-            pad_for_collation(graphs, shape)
-            return collate_graphs(graphs), shape
-
-        context, context_shape = collated([g for g, _ in ray.get([a.get_context.remote() for a in actors])],
-                                          max_context_shape)
-        zero_decision, zero_shape = collated([g for g, _ in ray.get([a.get_zero_decision.remote() for a in actors])],
-                                             max_zero_decision_shape)
-        return cls(actors, context, context_shape, zero_decision, zero_shape,
-                   context_metrics=context_metrics)
-
-    @classmethod
-    def create(
-        cls,
-        sources: list["FileSource | SavedSource | FeatureStoreSource"],
-        actor_pool: TensioActorPool,
-        *,
-        context_max_shape: GraphShape | None = None,
-        zero_decision_max_shape: GraphShape | None = None,
-        jit_pad_shapes: dict | None = None,
-        context_metrics: bool = False,
-        lever_parameters: LeverParameters | None = None,
-        simulation_parameters: SimulationParameters | None = None,
-        loss_parameters: LossParameters | None = None,
-    ) -> "TensioProblemBatch":
-        """The batch of *sources*, each loaded by its own actor, the first ``len(sources)`` of *actor_pool*
-        (see :class:`~tensio.training.sources.FeatureStoreSource` for the multi-node path).
-
-        A member whose source fails to load is dropped and logged; ``names`` / ``failures`` say which. Raises
-        :class:`BatchInitError` when none loads.
-
-        :param actor_pool: The pool the batch takes its actors from.
-        :param context_max_shape: Context padding shape; ``None``: the largest member's.
-        :param zero_decision_max_shape: Decision padding shape; ``None``: the largest member's.
-        :param jit_pad_shapes: Dataset-wide padding targets of the gradient's jits, set on every member.
-        :param context_metrics: Whether ``get_context(step_with_metrics=True)`` returns full context stats.
-        :param lever_parameters: How a decision moves the levers, which every member uses in place of its
-            own, e.g. ``LeverParameters(shunts={"beta": 2.0})``; ``None`` keeps each member's.
-        :param simulation_parameters: The parameters of the simulation, which every member uses in place of
-            its own, e.g. ``SimulationParameters(retreat_scale=0.1)``; ``None`` keeps each member's.
-        :param loss_parameters: The dead-bands and weights of the loss, which every member uses in place of
-            its own, e.g. ``LossParameters(lambda_j=0.5)``; ``None`` keeps each member's. Each replaces all
-            of a member's parameters for its block; a member keeps its own selections
-            (:meth:`~tensio.process.TensioProcess.use_parameters`).
-        :raises ValueError: If *actor_pool* has fewer actors than there are sources.
-        """
-        if actor_pool.max_actors < len(sources):
-            raise ValueError(f"A batch needs one actor per member: the pool has {actor_pool.max_actors} actor(s) "
-                             f"for {len(sources)} source(s).")
-        actors = actor_pool.actors[: len(sources)]
-        results = ray.get([actor.initialize.remote(source=source, jit_pad_shapes=jit_pad_shapes,
-                                                   lever_parameters=lever_parameters,
-                                                   simulation_parameters=simulation_parameters,
-                                                   loss_parameters=loss_parameters)
-                           for actor, source in zip(actors, sources)])
-        failures = [result for result in results if not result.success]
-        good = [(actor, result.name) for actor, result in zip(actors, results) if result.success]
-        if failures:
-            driver_logger.warning("%d/%d batch member(s) failed to load and were dropped: %s",
-                                  len(failures), len(results), summarize_failures(failures))
-        if not good:
-            raise BatchInitError(f"no batch member loaded: {summarize_failures(failures)}")
-        batch = cls._collate([actor for actor, _ in good], context_max_shape, zero_decision_max_shape,
-                             context_metrics)
-        batch.names = [name for _, name in good]
-        batch.failures = failures
-        return batch
 
     _statistics_axis = 1
 

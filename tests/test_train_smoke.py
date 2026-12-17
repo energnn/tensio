@@ -7,15 +7,16 @@
 """Tier-1 end-to-end training smoke tests.
 
 Drives the REAL energnn training loop — GNN forward -> physics-VJP backward -> optax update — over
-batches that are *loaded from serialised instances* (TensioProblem.save -> TensioProblemBatch.create ->
-SavedSource -> load), using the actual trainer AND the actual ``problem`` block from
-tests/data/train_config/train.yaml. The problem is built with ``cfg.problem`` (so the monitored-bus selection,
-``min_nominal_v=200``, and the fictitious thresholds are the real ones) and each actor then uses the
-``LeverParameters`` / ``SimulationParameters`` / ``LossParameters`` made from that same block — exactly what
-TensioProblemLoader(lever_parameters=..., simulation_parameters=..., loss_parameters=...) does at train time,
-so the run-time scalars (lever factors, ``beta``/``max_logit``, the retreat scale, the loss weights) match a
-real run. No feature store, tracker or checkpoint manager is needed: the Trainer treats
-those as optional.
+batches that are *loaded from the instances of a feature store* (FeatureStoreProblem ->
+client.register_instance -> FeatureStoreProblemBatch -> each actor downloads and loads its own), using the
+actual trainer AND the actual ``problem`` block from tests/data/train_config/train.yaml. The problem is built
+with ``cfg.problem`` (so the monitored-bus selection, ``min_nominal_v=200``, and the fictitious thresholds are
+the real ones) and each actor then uses the ``LeverParameters`` / ``SimulationParameters`` /
+``LossParameters`` made from that same block — exactly what
+FeatureStoreProblemLoader(lever_parameters=..., simulation_parameters=..., loss_parameters=...) does at train
+time, so the run-time scalars (lever factors, ``beta``/``max_logit``, the retreat scale, the loss weights)
+match a real run. The store is a local directory (tests.local_feature_store); no tracker or checkpoint
+manager is needed: the Trainer treats those as optional.
 
 Slow (builds IEEE-300, runs a few GNN forward/backward passes with load flows) — ~1-3 min each.
 """
@@ -27,16 +28,14 @@ import numpy as np
 import pandas as pd
 import pypowsybl.network as pn
 import pytest
-from energnn.graph import max_shape
 from flax import nnx
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
+from tensio.feature_store import FeatureStoreProblem, FeatureStoreProblemBatch
 from tensio.process.objective.levers.preparation import SHUNTS_ID_COLUMN
-from tensio.training.batch import TensioProblemBatch
-from tensio.training.collation import normalize_shape
-from tensio.training.sources import SavedSource
-from tests.from_files import problem_from_files, run_parameters
+from tests.from_files import descriptions, run_parameters
+from tests.local_feature_store import LocalFeatureStoreClient
 
 instantiate = hydra._internal.instantiate._instantiate2.instantiate
 
@@ -111,24 +110,20 @@ def _param_vector(model) -> np.ndarray:
     return np.concatenate([np.asarray(leaf).ravel() for leaf in leaves])
 
 
-def _build_batch(actor_pool, pb_list, tmp_path, run_cfg):
-    """Serialise *pb_list* and build a collated batch of them on *actor_pool*, each actor using the parameters of
-    *run_cfg* for the three blocks as it loads (mirrors TensioProblemLoader: build-time cfg + the run's parameters)."""
-    paths = []
-    for i, pb in enumerate(pb_list):
-        p = str(tmp_path / f"member_{i}")
-        pb.save(path=p)
-        paths.append(p)
-    context_max_shape = normalize_shape(max_shape([pb.get_context()[0].true_shape for pb in pb_list]))
-    decision_max_shape = normalize_shape(
-        max_shape([pb.get_zero_decision()[0].true_shape for pb in pb_list])
-    )
-    batch = TensioProblemBatch.create(
-        [SavedSource(p) for p in paths], actor_pool,
-        context_max_shape=context_max_shape, zero_decision_max_shape=decision_max_shape,
-        **run_parameters(run_cfg),
-    )
-    return batch
+def problem_from_files(*, name: str, network_path: str, cfg, **lever_paths) -> FeatureStoreProblem:
+    """The problem of a dataset: built from its files with the build-time *cfg*, under a name."""
+    return FeatureStoreProblem(pn.load(network_path), name=name, **descriptions(cfg, **lever_paths))
+
+
+def _build_batch(actor_pool, pb_list, tmp_path, run_cfg) -> FeatureStoreProblemBatch:
+    """Register *pb_list* in a feature store and build the batch of them on *actor_pool*, each actor downloading its own
+    and using the parameters of *run_cfg* for the three blocks as it loads (mirrors
+    FeatureStoreProblemLoader: build-time cfg + the run's parameters)."""
+    client = LocalFeatureStoreClient(tmp_path / "feature_store")
+    for pb in pb_list:
+        assert client.register_instance(pb)
+    return FeatureStoreProblemBatch([pb.get_metadata() for pb in pb_list], client, actor_pool=actor_pool,
+                                    **run_parameters(run_cfg))
 
 
 @pytest.mark.timeout(600)
@@ -141,12 +136,12 @@ def test_training_runs_end_to_end(tmp_path, actor_pool):
 
     net_118, lines_118, shunts_118, secondary_voltage_control_118 = _IEEE118
     pb_118 = problem_from_files(
-        network_path=net_118, lines_path=lines_118, shunts_path=shunts_118,
+        name="ieee118", network_path=net_118, lines_path=lines_118, shunts_path=shunts_118,
         secondary_voltage_control_path=secondary_voltage_control_118, cfg=problem_cfg
     )
     net_300 = _ieee300_tensio_network(str(tmp_path / "ieee300_fr.xiidm"))
     pb_300 = problem_from_files(
-        network_path=net_300,
+        name="ieee300", network_path=net_300,
         lines_path=os.path.join(_IEEE300_CFG_DIR, "controllable_lines.csv"),
         shunts_path=os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),
         secondary_voltage_control_path=os.path.join(_IEEE300_CFG_DIR, "secondary_voltage_control_zones.csv"),
@@ -201,12 +196,12 @@ def test_eval_on_heterogeneous_batch(tmp_path, actor_pool):
 
     net_118, lines_118, shunts_118, secondary_voltage_control_118 = _IEEE118
     pb_118 = problem_from_files(
-        network_path=net_118, lines_path=lines_118, shunts_path=shunts_118,
+        name="ieee118", network_path=net_118, lines_path=lines_118, shunts_path=shunts_118,
         secondary_voltage_control_path=secondary_voltage_control_118, cfg=problem_cfg
     )
     net_300 = _ieee300_tensio_network(str(tmp_path / "ieee300_fr.xiidm"))
     pb_300 = problem_from_files(
-        network_path=net_300,
+        name="ieee300", network_path=net_300,
         lines_path=os.path.join(_IEEE300_CFG_DIR, "controllable_lines.csv"),
         shunts_path=os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),
         secondary_voltage_control_path=os.path.join(_IEEE300_CFG_DIR, "secondary_voltage_control_zones.csv"),
@@ -239,7 +234,7 @@ def test_eval_on_violated_ieee300(tmp_path, actor_pool):
     net, n_caps = _violated_ieee300_network(str(tmp_path / "ieee300_violated.xiidm"))
     assert n_caps > 0, "no capacitive controllable shunts available to deactivate"
     pb = problem_from_files(
-        network_path=net,
+        name="ieee300_violated", network_path=net,
         lines_path=os.path.join(_IEEE300_CFG_DIR, "controllable_lines.csv"),
         shunts_path=os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),
         secondary_voltage_control_path=os.path.join(_IEEE300_CFG_DIR, "secondary_voltage_control_zones.csv"),

@@ -266,7 +266,7 @@ class TestGetGradient:
 
 
 # ---------------------------------------------------------------------------
-# create(network): everything but the network is optional
+# TensioProblem(network): everything but the network is optional
 # ---------------------------------------------------------------------------
 
 
@@ -301,7 +301,7 @@ def test_create_from_network_only():
     n_generators = int((regulating & ~regulating.index.isin(units.index[units["participate"]])).sum())
     assert 0 < n_generators < int(regulating.sum())
 
-    problem = TensioProblem.create(network)
+    problem = TensioProblem(network)
 
     assert _n_levers(problem) == {
         "shunts": len(network.get_shunt_compensators()),
@@ -316,7 +316,7 @@ def test_create_with_id_lists_and_partial_parameters():
     """Levers picked by id, and parameters giving a few values: the rest takes the defaults."""
     lines = pd.read_csv(_LINES_PATH, sep=";")["line_id"].tolist()
     shunts = pd.read_csv(_SHUNTS_PATH, sep=";")["shunt_id"].tolist()
-    problem = TensioProblem.create(
+    problem = TensioProblem(
         pn.load(_NETWORK_PATH),
         lever_selection=LeverSelection(shunts, lines, ["ZONE_HT"], ["B10-G", "B12-G", "B1-G"]),
         lever_parameters=LeverParameters(lines={"delta_factor": 0.5}, shunts={"beta": 2.0}, zones={"beta": 3.0},
@@ -350,7 +350,7 @@ def test_lever_selection_from_csv(tmp_path):
 
 def test_create_without_any_lever():
     """Every family switched off: a problem that still scores, with an empty decision."""
-    problem = TensioProblem.create(
+    problem = TensioProblem(
         pn.load(_NETWORK_PATH),
         lever_selection=LeverSelection(shunts=False, lines=False, zones=False, generators=False),
     )
@@ -362,7 +362,7 @@ def test_create_without_any_lever():
 def test_zero_decision_survives_an_in_place_descent():
     """A descent updates its decision in place: the problem's zero decision must stay zero, and injecting it
     again must give back the initial score."""
-    problem = TensioProblem.create(pn.create_ieee14())
+    problem = TensioProblem(pn.create_ieee14())
     decision, _ = problem.get_zero_decision()
     initial, _ = problem.get_score(decision=decision)
     for _ in range(3):
@@ -400,7 +400,7 @@ def test_binary_logit_stops_at_its_bound():
     gradient = decision_space_gradient(spec, np.array([0.0, 2.0, 50.0]), np.ones(3), None)
     np.testing.assert_allclose(gradient, [slope(1.0), slope(3.0), slope(3.0)], rtol=1e-6)
 
-    problem = TensioProblem.create(pn.load(_NETWORK_PATH),
+    problem = TensioProblem(pn.load(_NETWORK_PATH),
                                    lever_parameters=LeverParameters(shunts={"max_logit": 2.0}))
     shunts = problem.process.controllable_shunts
     assert shunts.parameters.max_logit == 2.0
@@ -420,7 +420,7 @@ def test_binary_logit_stops_at_its_bound():
 def test_descent_with_a_large_step_does_not_flip_the_shunt_back_and_forth():
     """IEEE-14's one shunt pays to stay on. A large step used to throw it across the switch and back at every
     other step (the removed prior pulled the logit to 0, the switch itself); it now stays on, within the bound."""
-    problem = TensioProblem.create(pn.create_ieee14(), loss_parameters=LossParameters(lambda_j=1e-2))
+    problem = TensioProblem(pn.create_ieee14(), loss_parameters=LossParameters(lambda_j=1e-2))
     shunts = problem.process.controllable_shunts
     decision, _ = problem.get_zero_decision()
     for _ in range(40):
@@ -435,9 +435,9 @@ def test_look_ahead_holds_back_a_switch_that_does_not_pay():
     the plain gradient pushes the line across, the look-ahead one pushes it back. Away from any switch the
     look-ahead changes nothing."""
     line, near, selection = "L4-5-1", -0.99, LeverSelection(shunts=False, lines=True, generators=False)
-    plain = TensioProblem.create(pn.load(_NETWORK_PATH), lever_selection=selection,
+    plain = TensioProblem(pn.load(_NETWORK_PATH), lever_selection=selection,
                                  lever_parameters=LeverParameters(lines={"lookahead": 0.0}))
-    ahead = TensioProblem.create(pn.load(_NETWORK_PATH), lever_selection=selection)  # on by default
+    ahead = TensioProblem(pn.load(_NETWORK_PATH), lever_selection=selection)  # on by default
     assert plain.process.controllable_lines.parameters.lookahead == 0.0
     assert ahead.process.controllable_lines.parameters.lookahead == 1.0
 
@@ -463,7 +463,7 @@ def test_look_ahead_holds_back_a_switch_that_does_not_pay():
 
 def test_create_on_network_without_secondary_voltage_control():
     """A network carrying no secondary voltage control extension gets no zone lever."""
-    problem = TensioProblem.create(pn.create_ieee14())
+    problem = TensioProblem(pn.create_ieee14())
     assert _n_levers(problem)["zones"] == 0
     _assert_score_and_gradient(problem)
 
@@ -474,7 +474,7 @@ def test_generator_setpoint_gradient_matches_finite_difference():
     current terms only), for the generators that weigh on the score."""
     network = pn.load(_NETWORK_PATH.replace("ieee118.xiidm", "ieee118_violated.xiidm"))
     network.remove_extensions("secondaryVoltageControl", network.id)
-    problem = TensioProblem.create(network, lever_selection=LeverSelection(False, False, False),
+    problem = TensioProblem(network, lever_selection=LeverSelection(False, False, False),
                                    loss_parameters=LossParameters(lambda_j=0.0))
     key, zero = "controllable_generators", problem.get_zero_decision()[0]
     gradient, info = problem.get_gradient(decision=zero, step_with_metrics=True)
@@ -501,7 +501,7 @@ def test_generator_setpoint_gradient_matches_finite_difference():
 def test_default_objective_optimises_every_element():
     """No objective given: every connected line and transformer and every bus of the network is optimised."""
     network = pn.load(_NETWORK_PATH)
-    objective = TensioProblem.create(network).process.loss
+    objective = TensioProblem(network).process.loss
 
     def connected(table: pd.DataFrame) -> pd.Index:
         return table.index[table["connected1"] & table["connected2"] & ~table["fictitious"]]
@@ -520,7 +520,7 @@ def test_loss_given_at_creation():
     selection = LossSelection(lines_to_optimize=lines, twt_to_optimize=[])
     parameters = LossParameters(lambda_j=0.01, epsilon_v=0.1)
 
-    problem = TensioProblem.create(network, loss_selection=selection, loss_parameters=parameters)
+    problem = TensioProblem(network, loss_selection=selection, loss_parameters=parameters)
 
     built = problem.process.loss
     assert isinstance(built, Loss) and selection.lines_to_optimize == lines  # the description is left as given
@@ -540,7 +540,7 @@ def test_loss_selection_by_ids_matches_its_filters(problem: TensioProblem):
         twt_to_optimize=reference.twt_to_optimize.index.to_list(),
         bus_to_optimize=reference.bus_to_optimize.index.to_list(),
     )
-    created = TensioProblem.create(pn.load(_NETWORK_PATH), **{**_csv_descriptions(), "loss_selection": selection})
+    created = TensioProblem(pn.load(_NETWORK_PATH), **{**_csv_descriptions(), "loss_selection": selection})
     decision, _ = created.get_zero_decision()
     expected, _ = problem.get_zero_decision()
     assert created.get_score(decision=decision)[0] == pytest.approx(problem.get_score(decision=expected)[0])
@@ -548,7 +548,7 @@ def test_loss_selection_by_ids_matches_its_filters(problem: TensioProblem):
 
 def test_loss_filters_narrow_the_default_selection(problem: TensioProblem):
     """The filters of a LossSelection select like the config form."""
-    built = TensioProblem.create(pn.load(_NETWORK_PATH), loss_selection=LossSelection(min_nominal_v=200.0)).process.loss
+    built = TensioProblem(pn.load(_NETWORK_PATH), loss_selection=LossSelection(min_nominal_v=200.0)).process.loss
     reference = problem.process.loss
     assert set(built.bus_to_optimize.index) == set(reference.bus_to_optimize.index)
     assert set(built.lines_to_optimize.index) == set(reference.lines_to_optimize.index)
@@ -558,8 +558,8 @@ def test_loss_filters_narrow_the_default_selection(problem: TensioProblem):
 def test_descriptions_are_reusable():
     """The four descriptions are left as given: the same ones create several problems."""
     selection, parameters = LeverSelection(lines=False), LeverParameters(shunts={"beta": 2.0})
-    first = TensioProblem.create(pn.load(_NETWORK_PATH), lever_selection=selection, lever_parameters=parameters)
-    second = TensioProblem.create(pn.load(_NETWORK_PATH), lever_selection=selection, lever_parameters=parameters)
+    first = TensioProblem(pn.load(_NETWORK_PATH), lever_selection=selection, lever_parameters=parameters)
+    second = TensioProblem(pn.load(_NETWORK_PATH), lever_selection=selection, lever_parameters=parameters)
     assert first.process.levers is not second.process.levers
     assert _n_levers(first) == _n_levers(second)
     assert first.process.levers.parameters == second.process.levers.parameters == parameters
@@ -570,7 +570,7 @@ def test_a_selection_cannot_pass_for_parameters():
     expected, instead of being silently ignored."""
     network = pn.load(_NETWORK_PATH)
     with pytest.raises(KeyError, match="NOT_A_LINE"):
-        TensioProblem.create(network, loss_selection=LossSelection(lines_to_optimize=["NOT_A_LINE"]))
+        TensioProblem(network, loss_selection=LossSelection(lines_to_optimize=["NOT_A_LINE"]))
     with pytest.raises(TypeError, match="countries"):
         LossParameters(countries=["FR"])
     with pytest.raises(TypeError, match="lambda_j"):
@@ -582,7 +582,7 @@ def test_a_selection_cannot_pass_for_parameters():
     for wrong in ({"lever_selection": LeverParameters()}, {"lever_parameters": LeverSelection()},
                   {"loss_selection": LossParameters()}, {"loss_parameters": LossSelection()}):
         with pytest.raises(TypeError):
-            TensioProblem.create(pn.load(_NETWORK_PATH), **wrong)
+            TensioProblem(pn.load(_NETWORK_PATH), **wrong)
 
 
 def test_use_parameters_keeps_the_selections(problem: TensioProblem):

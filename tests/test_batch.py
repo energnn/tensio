@@ -11,7 +11,7 @@ which is enough to exercise collation, separation, and parallel evaluation.
 
 Every batch of the module is hosted by the two actors of its ``actor_pool`` (``conftest.py``), which hold the
 last batch made on them. The tests are therefore in the order of their batches: the partial batch, the batch of
-copies, the batch of variants, then the batch with a failing member.
+copies, the batch of variants, then the batches of :class:`TestCreateFailures` and :class:`TestNetworks`.
 """
 
 import os
@@ -19,17 +19,20 @@ import re
 from types import SimpleNamespace
 
 import numpy as np
+import pandas as pd
+import pypowsybl.network as pn
 import pytest
 from energnn.graph import Graph, GraphStructure, HyperEdgeSet, collate_graphs
 from omegaconf import DictConfig
 
 from tensio.graphs import TensioInputStructure, TensioOutputStructure
+from tensio.process import LeverSelection, LossSelection
 from tensio.process.objective.levers.metrics import SWITCH_COUNTS, member_lever_metrics
 from tensio.training.batch import BatchInitError, TensioProblemBatch
 from tensio.training.lever_metrics import aggregate_switching_counts
 from tensio.training.metrics import gradient_norm_metrics, merge_member_metrics, numeric_metrics
-from tensio.training.sources import FeatureStoreSource, InitResult
-from tests.from_files import file_source
+from tensio.training.sources import InitResult
+from tests.from_files import batch_from_files
 
 _CFG = DictConfig({
     "levers": {"parameters": {
@@ -48,6 +51,8 @@ _NETWORK_PATH = os.path.join(_TESTS_DIR, "data", "networks", "ieee118.xiidm")
 _LINES_PATH = os.path.join(_TESTS_DIR, "data", "config", "controllable_lines.csv")
 _SHUNTS_PATH = os.path.join(_TESTS_DIR, "data", "config", "controllable_shunts.csv")
 _SECONDARY_VOLTAGE_CONTROL_PATH = os.path.join(_TESTS_DIR, "data", "config", "secondary_voltage_control_zones.csv")
+#: One member of a batch, as tests.from_files.batch_from_files takes it.
+_MEMBER = (_NETWORK_PATH, _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG)
 
 BATCH_SIZE = 2  # number of problem instances in the batch: one per actor of the pool
 
@@ -61,6 +66,11 @@ class _FakeActor:
     initialize = _FakeRemoteMethod()
 
 
+def _fake_pool(max_actors: int):
+    """A stand-in TensioActorPool: no Ray."""
+    return SimpleNamespace(actors=[_FakeActor() for _ in range(max_actors)], max_actors=max_actors)
+
+
 # ---------------------------------------------------------------------------
 # Batch fixture — built once per module, reused across all test classes
 # ---------------------------------------------------------------------------
@@ -69,9 +79,7 @@ class _FakeActor:
 @pytest.fixture(scope="module")
 def batch(actor_pool) -> TensioProblemBatch:
     """Create a TensioProblemBatch from BATCH_SIZE copies of the IEEE-118 network."""
-    sources = [file_source(_NETWORK_PATH, _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG)
-               for _ in range(BATCH_SIZE)]
-    return TensioProblemBatch.create(sources, actor_pool, context_metrics=True)
+    return batch_from_files([_MEMBER] * BATCH_SIZE, actor_pool=actor_pool, context_metrics=True)
 
 
 @pytest.fixture(scope="module")
@@ -302,10 +310,8 @@ def test_partial_batch_fewer_instances_than_actors(actor_pool):
     the eval-path AttributeError: 'NoneType' object has no attribute 'current_shape' — get_context on an
     uninitialised tail actor returns None and broke collation."""
     n_instances = actor_pool.max_actors - 1  # one actor more, which nothing was loaded into yet
-    sources = [file_source(_NETWORK_PATH, _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG)
-               for _ in range(n_instances)]
 
-    batch = TensioProblemBatch.create(sources, actor_pool)
+    batch = batch_from_files([_MEMBER] * n_instances, actor_pool=actor_pool)
 
     assert len(batch.actors) == n_instances  # the batch keeps only the initialised actors
     ctx, _ = batch.get_context()
@@ -354,6 +360,9 @@ class TestCreate:
 
     def test_has_batch_size_actors(self, batch):
         assert len(batch.actors) == BATCH_SIZE
+
+    def test_members_are_named_after_their_network(self, batch):
+        assert batch.names == [pn.load(_NETWORK_PATH).id] * BATCH_SIZE and batch.failures == []
 
     def test_context_is_jax_graph(self, batch):
         assert isinstance(batch.context, Graph)
@@ -515,7 +524,7 @@ N_VARIANTS = 2  # must match the number of tuples in ieee118_variant_data
 @pytest.fixture(scope="module")
 def batch_mixed(actor_pool, ieee118_variant_data) -> TensioProblemBatch:
     """TensioProblemBatch built from two different IEEE-118 variants."""
-    return TensioProblemBatch.create([file_source(*data) for data in ieee118_variant_data], actor_pool)
+    return batch_from_files(ieee118_variant_data, actor_pool=actor_pool)
 
 
 @pytest.fixture(scope="module")
@@ -586,20 +595,40 @@ class TestCreateFailures:
                 InitResult(False, "case-b", "TimeoutError", "request timed out"),
             ],
         )
-        fs_cfg = {"_target_": "fake.FeatureStoreClient"}
-        sources = [FeatureStoreSource({"name": n, "config_id": "cfg", "code_version": 1, "storage_path": f"{n}.zip"},
-                                      fs_cfg) for n in ("case-a", "case-b")]
         with caplog.at_level("WARNING", logger="tensio"), pytest.raises(BatchInitError) as error:
-            TensioProblemBatch.create(sources, SimpleNamespace(actors=[_FakeActor(), _FakeActor()], max_actors=2))
+            TensioProblemBatch([pn.create_ieee9(), pn.create_ieee14()], actor_pool=_fake_pool(2))
         assert "2/2 batch member(s) failed to load" in caplog.text
         assert "ConnectionError=1" in str(error.value) and "TimeoutError=1" in str(error.value)
 
     def test_a_failing_member_is_dropped_and_named(self, actor_pool):
-        """A source that cannot load drops its member; the others make the batch, in order."""
-        sources = [file_source(_NETWORK_PATH, _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG, name="good"),
-                   file_source("/does/not/exist.xiidm", _LINES_PATH, _SHUNTS_PATH, _SECONDARY_VOLTAGE_CONTROL_PATH, _CFG,
-                              name="missing")]
-        batch = TensioProblemBatch.create(sources, actor_pool)
-        assert batch.names == ["good"]
-        assert [f.name for f in batch.failures] == ["missing"]
+        """A member whose problem cannot be built is dropped; the others make the batch, in order."""
+        good, unknown_line = pn.create_ieee14(), pn.create_ieee9()
+        batch = TensioProblemBatch(
+            [good, unknown_line], actor_pool=actor_pool,
+            loss_selection=[LossSelection(), LossSelection(lines_to_optimize=["not a line of the network"])])
+        assert batch.names == [good.id]
+        assert [(f.name, f.error_type) for f in batch.failures] == [(unknown_line.id, "KeyError")]
         assert len(batch.actors) == 1
+
+
+class TestNetworks:
+    """What the constructor takes: networks, and the description of their problems."""
+
+    def test_one_network_is_not_a_list_of_networks(self):
+        with pytest.raises(TypeError, match=r"\[network\]"):
+            TensioProblemBatch(pn.create_ieee9())
+
+    def test_a_selection_per_network_needs_one_per_network(self):
+        with pytest.raises(ValueError, match=r"one per network \(2\), got 1"):
+            TensioProblemBatch([pn.create_ieee9(), pn.create_ieee14()], lever_selection=[LeverSelection()])
+
+    def test_the_networks_are_left_untouched(self, actor_pool):
+        """Each actor works on a copy of its network: the caller's keeps its levers as they were, here its
+        shunts, which a problem built in place would have connected."""
+        network = pn.load(_NETWORK_PATH)
+        before = network.get_shunt_compensators(all_attributes=True).copy()
+        batch = TensioProblemBatch([network], actor_pool=actor_pool)
+        decision, _ = batch.get_zero_decision()
+        scores, _ = batch.get_score(decision=decision)
+        assert len(scores) == 1 and np.isfinite(scores[0])
+        pd.testing.assert_frame_equal(network.get_shunt_compensators(all_attributes=True), before)

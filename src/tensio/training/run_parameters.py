@@ -14,7 +14,8 @@ changed since::
 
     run = {"lever_parameters": ..., "simulation_parameters": ..., "loss_parameters": ...}
     checkpoint_manager = save_run_parameters(checkpoint_manager, **run)                       # training
-    trainer.train(train_loader=TensioProblemLoader(..., **run), checkpoint_manager=...)
+    trainer.train(train_loader=FeatureStoreProblemLoader(dataset, client, batch_size, **run),
+                  checkpoint_manager=...)
 
     run = read_run_parameters(checkpoint_manager, step=step)                                  # applying
     problem = TensioProblem.load(path=..., **run)
