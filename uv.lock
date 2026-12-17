@@ -5108,6 +5108,9 @@ feature-store = [
 gpu = [
     { name = "energnn" },
 ]
+viz = [
+    { name = "energnn" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -5122,6 +5125,7 @@ dev = [
 requires-dist = [
     { name = "energnn", specifier = ">=0.5.0" },
     { name = "energnn", extras = ["gpu"], marker = "extra == 'gpu'" },
+    { name = "energnn", extras = ["viz"], marker = "extra == 'viz'" },
     { name = "energnn-feature-store-client", marker = "extra == 'feature-store'", specifier = ">=0.1.0" },
     { name = "flatdict" },
     { name = "hydra-core" },
@@ -5133,7 +5137,7 @@ requires-dist = [
     { name = "pypowsybl-to-energnn", specifier = ">=0.1.0" },
     { name = "ray", specifier = ">=2.46.0" },
 ]
-provides-extras = ["feature-store", "gpu"]
+provides-extras = ["feature-store", "gpu", "viz"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -31,6 +31,8 @@ dependencies = [
 
 [project.optional-dependencies]
 gpu = ["energnn[gpu]"]
+# The graph plots of energnn.graph.visualization (plotly).
+viz = ["energnn[viz]"]
 # tensio.feature_store: the problem, the batch and the loader plugged into an energnn feature store.
 feature-store = ["energnn-feature-store-client>=0.1.0"]
 

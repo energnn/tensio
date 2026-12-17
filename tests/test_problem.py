@@ -433,11 +433,13 @@ def test_descent_with_a_large_step_does_not_flip_the_shunt_back_and_forth():
 def test_look_ahead_holds_back_a_switch_that_does_not_pay():
     """Opening L4-5-1 raises the score, though its local slope says it lowers it: one step from the switch,
     the plain gradient pushes the line across, the look-ahead one pushes it back. Away from any switch the
-    look-ahead changes nothing."""
+    look-ahead changes nothing. The Joule losses weigh 1 here: they are what opening the line costs."""
     line, near, selection = "L4-5-1", -0.99, LeverSelection(shunts=False, lines=True, generators=False)
-    plain = TensioProblem(pn.load(_NETWORK_PATH), lever_selection=selection,
+    loss_parameters = LossParameters(lambda_j=1.0)
+    plain = TensioProblem(pn.load(_NETWORK_PATH), lever_selection=selection, loss_parameters=loss_parameters,
                                  lever_parameters=LeverParameters(lines={"lookahead": 0.0}))
-    ahead = TensioProblem(pn.load(_NETWORK_PATH), lever_selection=selection)  # on by default
+    ahead = TensioProblem(pn.load(_NETWORK_PATH), lever_selection=selection,
+                                 loss_parameters=loss_parameters)  # the look-ahead is on by default
     assert plain.process.controllable_lines.parameters.lookahead == 0.0
     assert ahead.process.controllable_lines.parameters.lookahead == 1.0
 
