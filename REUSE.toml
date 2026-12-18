@@ -1,0 +1,27 @@
+# Copyright (c) 2026, RTE (http://www.rte-france.com)
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+# SPDX-License-Identifier: MPL-2.0
+
+version = 1
+
+# Files without a license header: formats without comments, or configuration files.
+# tests/data/networks/*.xiidm are not listed until the origin of the test networks is documented.
+[[annotations]]
+path = [
+  ".gitignore",
+  ".github/workflows/publish.yml",
+  ".github/workflows/tests.yml",
+  "README.md",
+  "pyproject.toml",
+  "sonar-project.properties",
+  "uv.lock",
+  "src/tensio/process/objective/simulation/default-loadflow-parameters.json",
+  "tests/data/config/**",
+  "tests/data/ieee118_gradient_reference.npz",
+  "tests/data/lever_metrics_reference.json",
+  "tests/data/train_config/train.yaml",
+]
+SPDX-FileCopyrightText = "Copyright (c) 2026, RTE (http://www.rte-france.com)"
+SPDX-License-Identifier = "MPL-2.0"
