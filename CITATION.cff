@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: tensio
+abstract: "Tertiary voltage control as an energnn problem: a differentiable AC load flow over network levers."
+authors:
+  - name: "TO BE COMPLETED"
+license: MPL-2.0
+repository-code: "https://github.com/energnn/tensio"
