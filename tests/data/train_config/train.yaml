@@ -67,11 +67,11 @@ trainer:
           seed: 0
       dt: 0.05
       stepsize_controller:
-        _target_: diffrax._step_size_controller.ConstantStepSize
+        _target_: diffrax.ConstantStepSize
       solver:
-        _target_: diffrax._solver.Euler
+        _target_: diffrax.Euler
       adjoint:
-        _target_: diffrax._adjoint.RecursiveCheckpointAdjoint
+        _target_: diffrax.RecursiveCheckpointAdjoint
       max_steps: 1000
 
     decoder:
