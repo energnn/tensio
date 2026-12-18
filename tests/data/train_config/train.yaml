@@ -1,5 +1,5 @@
 # Training config for the end-to-end smoke tests (tests/test_train_smoke.py): the trainer (GNN + optimiser)
-# and the `problem` block TensioProcess.build_from_files consumes. No feature store, tracker or checkpoints.
+# and the `problem` block the levers and the loss are made from. No feature store, tracker or checkpoints.
 trainer:
 
   _target_: energnn.trainer.Trainer
@@ -98,36 +98,45 @@ trainer:
         learning_rate: 3e-4
 
 # ---------------------------------------------------------------------------
-# Problem configuration — the same `cfg` TensioProcess.build_from_files consumes
-# The objective and relaxation factors are baked into each instance at dataset-build
-# time; TensioProblemLoader(problem_cfg=...) re-applies them to every batch.
+# Problem configuration — one section per block of the objective (levers -> simulation -> loss), each
+# described alike:
+#   selection:  fixed when an instance is built (LeverSelection, LossSelection; the simulation has none); the
+#               lever selection of the tests comes from their CSV files;
+#   parameters: baked into each instance at dataset-build time, and given again by the run (LeverParameters,
+#               SimulationParameters, LossParameters):
+#               FeatureStoreProblemLoader(dataset, client, batch_size, lever_parameters=...,
+#                                         simulation_parameters=..., loss_parameters=...).
 # ---------------------------------------------------------------------------
 problem:
-  controllable_shunts:
-    init_shunt_factor: 1.0
-    delta_shunt_factor: 0.3812170009079423
-    beta: 1.2353644914522877
-    alpha_reg: 0.03633372134111206
+  levers:
+    parameters:
+      shunts:
+        init_factor: 1.0
+        delta_factor: 0.3812170009079423
+        beta: 1.2353644914522877
+      lines:
+        init_factor: 1.0
+        delta_factor: 0.0586364749859439
+        beta: 1.436771041819254
+      zones:
+        init_factor: 1.0
+        delta_factor: 1.1401719069583078
+        beta: 1.0
 
-  controllable_lines:
-    init_lines_factor: 1.0
-    delta_lines_factor: 0.0586364749859439
-    beta: 1.436771041819254
-    alpha_reg: 0.019648012470947676
+  simulation:
+    parameters:
+      retreat_scale: 0.01  # the gradient of a diverged load flow: retreat_scale·decision, back toward zero
 
-  controllable_secondary_voltage_control_zones:
-    init_svc_zones_factor: 1.0
-    delta_svc_zones_factor: 1.1401719069583078
-    beta: 1.0
-
-  objective_function:
-    min_nominal_v: 200.0  # kV — only voltage levels ABOVE this are monitored / optimised
-    countries: [FR]
-    exclude_branches_near_fictitious_injection: true
-    fictitious_p0_threshold: 10.0   # MW   — |sum of a VL's fictitious p0| above this taints the VL
-    fictitious_q0_threshold: 10.0   # MVar — same, on q0 (either one is enough to taint)
-    epsilon_i: 0.05
-    epsilon_v: 0.05
-    lambda_i: 1.0
-    lambda_v: 1.0
-    lambda_j: 0.01
+  loss:
+    selection:
+      min_nominal_v: 200.0  # kV — only voltage levels ABOVE this are monitored / optimised
+      countries: [FR]
+      exclude_branches_near_fictitious_injection: true
+      fictitious_p0_threshold: 10.0   # MW   — |sum of a VL's fictitious p0| above this taints the VL
+      fictitious_q0_threshold: 10.0   # MVar — same, on q0 (either one is enough to taint)
+    parameters:
+      epsilon_i: 0.05
+      epsilon_v: 0.05
+      lambda_i: 1.0
+      lambda_v: 1.0
+      lambda_j: 0.01

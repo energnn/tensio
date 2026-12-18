@@ -7,8 +7,8 @@
 """get_gradient reuses the load flow a preceding get_score ran at the same decision.
 
 In the descent loop get_score and get_gradient are called at the same decision; previously each ran its
-own AC load flow. TensioProcess now tracks the decision the network is solved at (_ensure_solved), so the
-second call reuses the first's operating point. This pins both properties: the reuse happens (no extra
+own AC load flow. The process's simulation tracks the decision the network is solved at
+(``Simulation.solved_at``), so the second call reuses the first's operating point. This pins both properties: the reuse happens (no extra
 load flow), and the reused gradient is bit-for-bit the same as one computed from its own fresh solve.
 """
 import copy
@@ -18,23 +18,21 @@ import numpy as np
 import pytest
 from omegaconf import DictConfig
 
-import tensio.process.process as process_module
+import tensio.process.objective.simulation.simulation as simulation_module
 from tensio.problem import TensioProblem
+from tests.from_files import problem_from_files
 
-_CFG = DictConfig(
-    {
-        "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 1.0},
-        "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 1.0},
-        "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-        "objective_function": {
-            "epsilon_i": 0.05,
-            "epsilon_v": 0.05,
-            "lambda_i": 1.0,
-            "lambda_v": 1.0,
-            "lambda_j": 0.01,
-        },
-    }
-)
+_CFG = DictConfig({
+    "levers": {"parameters": {
+        "shunts": {"init_factor": 1.0, "delta_factor": 1.0},
+        "lines": {"init_factor": 1.0, "delta_factor": 1.0},
+        "zones": {"init_factor": 1.0, "delta_factor": 0.01},
+    }},
+    "loss": {
+        "selection": {"min_nominal_v": 200.0},
+        "parameters": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    },
+})
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _NETWORK = os.path.join(_TESTS_DIR, "data", "networks", "ieee118.xiidm")
@@ -45,31 +43,31 @@ _SECONDARY_VOLTAGE_CONTROL = os.path.join(_TESTS_DIR, "data", "config", "seconda
 
 @pytest.fixture(scope="module")
 def problem() -> TensioProblem:
-    return TensioProblem.create(network_path=_NETWORK, lines_path=_LINES, shunts_path=_SHUNTS,
+    return problem_from_files(network_path=_NETWORK, lines_path=_LINES, shunts_path=_SHUNTS,
                                 secondary_voltage_control_path=_SECONDARY_VOLTAGE_CONTROL, cfg=_CFG)
 
 
 def test_get_gradient_reuses_the_score_load_flow(problem: TensioProblem, monkeypatch) -> None:
     calls = {"n": 0}
-    real_run_simulation = process_module.run_simulation
+    real_run_simulation = simulation_module.run_simulation
 
     def _counting(*args, **kwargs):
         calls["n"] += 1
         return real_run_simulation(*args, **kwargs)
 
-    monkeypatch.setattr(process_module, "run_simulation", _counting)
+    monkeypatch.setattr(simulation_module, "run_simulation", _counting)
 
     proc = problem.process
     zero_decision, _ = problem.get_zero_decision()
 
     # Reference: a gradient computed from its OWN fresh solve (no operating point is known yet).
-    proc._solved_key = None
+    proc.simulation.invalidate()
     n0 = calls["n"]
     grad_fresh, _ = problem.get_gradient(decision=zero_decision)
     assert calls["n"] - n0 == 1, "fresh gradient should run exactly one load flow"
 
     # Descent pattern: score first (solves), then gradient reuses that operating point.
-    proc._solved_key = None  # as if the decision just changed and nothing is solved at it yet
+    proc.simulation.invalidate()  # as if the decision just changed and nothing is solved at it yet
     n1 = calls["n"]
     problem.get_score(decision=zero_decision)
     assert calls["n"] - n1 == 1, "get_score should run exactly one load flow"
@@ -87,13 +85,13 @@ def test_get_gradient_reuses_the_score_load_flow(problem: TensioProblem, monkeyp
 
 def test_a_changed_decision_forces_a_new_solve(problem: TensioProblem, monkeypatch) -> None:
     calls = {"n": 0}
-    real_run_simulation = process_module.run_simulation
+    real_run_simulation = simulation_module.run_simulation
 
     def _counting(*args, **kwargs):
         calls["n"] += 1
         return real_run_simulation(*args, **kwargs)
 
-    monkeypatch.setattr(process_module, "run_simulation", _counting)
+    monkeypatch.setattr(simulation_module, "run_simulation", _counting)
 
     proc = problem.process
     zero_decision, _ = problem.get_zero_decision()
@@ -103,7 +101,7 @@ def test_a_changed_decision_forces_a_new_solve(problem: TensioProblem, monkeypat
     zones = "controllable_secondary_voltage_control_zones"
     other.hyper_edge_sets[zones].feature_array = np.asarray(other.hyper_edge_sets[zones].feature_array) + 0.5
 
-    proc._solved_key = None
+    proc.simulation.invalidate()
     problem.get_score(decision=zero_decision)  # solves at the zero decision
     n = calls["n"]
     problem.get_gradient(decision=other)  # a different decision — must NOT reuse; must solve

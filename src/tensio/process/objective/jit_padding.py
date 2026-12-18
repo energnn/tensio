@@ -4,7 +4,8 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 #
-"""Shape stabilisation for the gradient's jits (:mod:`tensio.process.gradient.adjoint`, :mod:`tensio.process.gradient.relaxation`).
+"""Shape stabilisation for the gradient's jits (the loss cotangents of :mod:`tensio.process.objective.loss` and the lever relaxations of
+:mod:`tensio.process.objective.levers.relaxation`).
 
 jax.jit caches ONE XLA executable per distinct input SHAPE and never evicts. A Ray actor in TRAINING
 solves a different network every step (different #buses / #branches / #levers), so calling the jits with
@@ -41,7 +42,7 @@ def as_scalar(x) -> float:
 
 def target_len(actual: int, pad: int | None) -> int:
     """The length to compile the jits at: the DATASET-wide max the process carries (``process.jit_pad_shapes``,
-    from the feature-store dataset metadata, set by the training loader) -> one compilation for the whole run.
+    set by the loader) -> one compilation for the whole run.
     Without it (a single problem: run_descent, tests) the instance's own length. Never below *actual*, which
     would truncate real readings: an instance above the dataset max keeps its length, and compiles again."""
     if pad is None:

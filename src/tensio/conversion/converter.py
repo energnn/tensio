@@ -70,6 +70,20 @@ class ControllableZones(PypowsyblElements):
         return controllable_zones.reset_index()[["name"]].rename(columns={"name": "zone_name"})
 
 
+class ControllableGenerators(PypowsyblElements):
+    """Generators whose voltage setpoint is opened to the tertiary control, one hyper-edge per generator.
+
+    The ``generator_id`` port carries the generator's own id, landing on the ``id`` address
+    published by :class:`Generators`.
+    """
+
+    def __init__(self, ports: Sequence[str] = ("generator_id",), features: Sequence[str] | None = None):
+        super().__init__(ports=ports, features=features)
+
+    def build_table(self, network: pn.Network, *, controllable_generators: pd.DataFrame, **kwargs) -> pd.DataFrame:
+        return controllable_generators.reset_index()[["id"]].rename(columns={"id": "generator_id"})
+
+
 CONVERTER_CONFIG = {
     "batteries": Batteries(
         ports=("bus_id",),
@@ -88,7 +102,7 @@ CONVERTER_CONFIG = {
     ),
     "generators": Generators(
         ports=(
-            "id",  # Secondary voltage control units connect to generators through their id
+            "id",  # Secondary voltage control units and controllable_generators connect to generators through their id
             "bus_id",
             "regulated_bus_id",
         ),
@@ -155,10 +169,11 @@ CONVERTER_CONFIG = {
         operational_limit_features=("current_limit1", "current_limit2", "has_current_limit1", "has_current_limit2"),
     ),
     # The decision-side hyper-edge sets: names must match TensioOutputStructure and the keys
-    # read by TensioProcess._inject_decision.
+    # read by Levers.inject_decision.
     "controllable_shunts": ControllableShuntCompensators(),
     "controllable_lines": ControllableLines(),
     "controllable_secondary_voltage_control_zones": ControllableZones(),
+    "controllable_generators": ControllableGenerators(),
 }
 
 # Single shared converter instance. per_unit=True: context graphs carry per-united values.

@@ -5,9 +5,8 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 
-"""The batch metrics the trainer logs: per-member metric dicts merged into numeric lists, statistics of a
-series, and gradient norms (the lever metrics are in :mod:`.lever_metrics`). Plain numpy on the members'
-values, nothing Ray-specific."""
+"""The batch metrics the trainer logs: per-member metric dicts merged into numeric lists, and gradient norms
+(the lever metrics are in :mod:`.lever_metrics`). Plain numpy on the members' values, nothing Ray-specific."""
 import copy
 import logging
 
@@ -36,24 +35,6 @@ def numeric_metrics(metrics: dict) -> dict:
             continue
         clean[key] = values
     return clean
-
-
-_STATISTICS = {
-    "rmse": lambda a: np.sqrt(np.nanmean(a**2)),
-    "mae": lambda a: np.nanmean(np.abs(a)),
-    "mean": np.nanmean,
-    "std": np.nanstd,
-    "max": np.nanmax,
-    **{f"{q}th": (lambda a, q=q: np.nanpercentile(a, q=q)) for q in (90, 75, 50, 25, 10)},
-    "min": np.nanmin,
-}
-
-
-def series_statistics(values: list[float] | np.ndarray) -> dict[str, float]:
-    """Summary statistics for one batch-level numeric series (all NaN when it has no value)."""
-    array = np.asarray(values, dtype=float)
-    empty = array.size == 0 or np.all(np.isnan(array))
-    return {key: float("nan") if empty else float(stat(array)) for key, stat in _STATISTICS.items()}
 
 
 def _series_mean(values: list[float] | np.ndarray) -> float:
