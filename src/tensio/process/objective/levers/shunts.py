@@ -9,40 +9,32 @@ import numpy as np
 import pandas as pd
 import pypowsybl.network as pn
 from energnn.graph import HyperEdgeSet
-from omegaconf import DictConfig
 from pypowsybl.sensitivity import SensitivityVariableType
 
 from .binary import _BinaryLevers
+from .parameters import BinaryLeverParameters, LeverParameters
 
 
 class ControllableShunts(_BinaryLevers):
-    """Shunt compensators, on/off: ``z = (2·section_count − 1)·init_shunt_factor + δ·delta_shunt_factor``,
-    ``section_count ← z > 0``. With ``init_shunt_factor=1`` and δ=0 the initial state is reproduced."""
+    """Shunt compensators, on/off: ``z = (2·section_count − 1)·init_factor + δ·delta_factor``,
+    ``section_count ← z > 0``. With ``init_factor=1`` and δ=0 the initial state is reproduced."""
 
     name = "shunts"
     key = "controllable_shunts"
     decision_feature = "switch_state"
     variable_type = SensitivityVariableType.SHUNT_COMPENSATOR_SUSCEPTANCE
 
-    def __init__(self, df: pd.DataFrame, init_shunt_factor: float, delta_shunt_factor: float,
-                 beta: float = 1.0, alpha_reg: float = 0.3):
+    def __init__(self, df: pd.DataFrame, parameters: BinaryLeverParameters | None = None):
         self.df = df
-        self.init_shunt_factor = init_shunt_factor
-        self.delta_shunt_factor = delta_shunt_factor
-        self.beta = beta
-        self.alpha_reg = alpha_reg
+        self.parameters = getattr(LeverParameters(), self.name) if parameters is None else parameters
 
     @classmethod
-    def build(cls, network: pn.Network, shunts_df: pd.DataFrame, cfg: DictConfig) -> "ControllableShunts":
-        """Build from a network and the controllable-shunts CSV index (which shunts to control)."""
-        return cls(df=network.get_shunt_compensators().loc[shunts_df.index.to_list()], **cfg)
+    def build(cls, network: pn.Network, shunts_df: pd.DataFrame) -> "ControllableShunts":
+        """Build from a network and the index of *shunts_df* (which shunts to control)."""
+        return cls(df=network.get_shunt_compensators().loc[shunts_df.index.to_list()])
 
     def baseline_logit(self) -> np.ndarray:
-        return (self.df["section_count"].to_numpy() * 2 - 1) * self.init_shunt_factor
-
-    @property
-    def delta_factor(self) -> float:
-        return self.delta_shunt_factor
+        return (self.df["section_count"].to_numpy() * 2 - 1) * self.parameters.init_factor
 
     def switch_scale(self, network: pn.Network) -> np.ndarray:
         """One section's susceptance: injection sets ``section_count`` in {0, 1}."""

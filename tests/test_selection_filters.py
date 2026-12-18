@@ -7,7 +7,7 @@
 """The operator-specific selection filters are opt-in config, not hardcoded rules.
 
 ``select_monitored_elements`` takes ``countries`` and ``exclude_voltage_level_id_regex`` (both off by
-default), and the border reduction takes its home area from the same ``objective_function.countries``.
+default), and the border reduction takes its home area from the same ``loss.selection.countries``.
 Runs on the real IEEE-118 fixture, whose substations all carry a country and some of whose monitored
 voltage levels have ids starting with ``.``, ``Z`` or a digit.
 """
@@ -16,11 +16,15 @@ import os
 import pandas as pd
 import pypowsybl.network as pn
 import pytest
-from omegaconf import DictConfig
 
-from tensio.preparation._reduction import reduce_to_border, voltage_levels_to_keep
-from tensio.process import TensioProcess
-from tensio.process.objective.selection import SELECTION_KEYS, select_monitored_elements
+from tensio.process import LossSelection
+from tensio.process.objective.loss import select_monitored_elements
+from tensio.reduction import (
+    reduce_around,
+    reduce_to_border,
+    voltage_levels_around,
+    voltage_levels_to_keep,
+)
 
 _DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 _NETWORK = os.path.join(_DATA, "networks", "ieee118.xiidm")
@@ -33,7 +37,7 @@ def network() -> pn.Network:
 
 
 def _monitored_vls(network: pn.Network, **selection) -> set[str]:
-    buses = select_monitored_elements(network, **selection).buses
+    buses = select_monitored_elements(network, **selection).bus_to_optimize
     return set(network.get_buses(attributes=["voltage_level_id"]).loc[buses.index, "voltage_level_id"])
 
 
@@ -43,9 +47,15 @@ def _home_country(network: pn.Network) -> str:
     return countries[0]
 
 
-def test_new_keys_are_selection_only():
-    """Left out of SELECTION_KEYS they would be forwarded to ObjectiveFunction.__init__ (TypeError)."""
-    assert {"countries", "exclude_voltage_level_id_regex"} <= set(SELECTION_KEYS)
+def test_loss_selection_filters_are_those_of_the_selection_function(network):
+    """The filters of a LossSelection are the keyword arguments of ``select_monitored_elements``, and a
+    selection left to its filters selects what the function does."""
+    selection = LossSelection(min_nominal_v=200.0, countries="FR")
+    assert selection.filters()["countries"] == ["FR"]  # a bare country, or a config's sequence: a plain list
+    expected = select_monitored_elements(network, **selection.filters())
+    selected = selection.select(network)
+    for name in expected._fields:
+        assert getattr(selected, name).index.equals(getattr(expected, name).index), name
 
 
 def test_voltage_level_id_regex(network):
@@ -82,19 +92,15 @@ def test_reduction_home_countries(network):
         reduce_to_border(network, home_countries=["BE" if home != "BE" else "DE"], n_hops=1)
 
 
-def test_reduction_requires_countries():
-    """The border reduction's home area is objective_function.countries: no countries, no reduction."""
-    cfg = DictConfig({
-        "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 0.2},
-        "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 0.4},
-        "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-        "objective_function": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
-    })
-    with pytest.raises(ValueError, match="objective_function.countries"):
-        TensioProcess.build_from_files(
-            network_path=_NETWORK,
-            lines_path=os.path.join(_DATA, "config", "controllable_lines.csv"),
-            shunts_path=os.path.join(_DATA, "config", "controllable_shunts.csv"),
-            secondary_voltage_control_path=os.path.join(_DATA, "config", "secondary_voltage_control_zones.csv"),
-            cfg=cfg, reduce_border_hops=2,
-        )
+def test_reduce_around_any_voltage_levels(network):
+    """The reduction is not tied to countries: any set of voltage levels is a home area."""
+    home = sorted(network.get_voltage_levels(attributes=[]).index)[:5]
+    assert voltage_levels_around(network, home, n_hops=0) == home
+    one_hop = voltage_levels_around(network, home, n_hops=1)
+    assert set(home) < set(one_hop) < set(network.get_voltage_levels(attributes=[]).index)
+    with pytest.raises(ValueError, match="not in the network"):
+        voltage_levels_around(network, ["NOT_A_VOLTAGE_LEVEL"])
+
+    stats = reduce_around(network, home, n_hops=1)
+    assert sorted(network.get_voltage_levels(attributes=[]).index) == one_hop
+    assert stats["vl_after"] == len(one_hop)

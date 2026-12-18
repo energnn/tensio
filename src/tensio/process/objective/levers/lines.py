@@ -11,34 +11,30 @@ import numpy as np
 import pandas as pd
 import pypowsybl.network as pn
 from energnn.graph import HyperEdgeSet
-from omegaconf import DictConfig
 from pypowsybl.sensitivity import SensitivityVariableType
 
 from .binary import _BinaryLevers
+from .parameters import BinaryLeverParameters, LeverParameters
 
 logger = logging.getLogger("tensio")
 
 
 class ControllableLines(_BinaryLevers):
-    """Lines, connected or not: ``z = init_lines_factor + δ·delta_lines_factor``, both ends connected iff
-    ``z > 0``. With ``init_lines_factor=1`` and δ=0 every line stays connected."""
+    """Lines, connected or not: ``z = init_factor + δ·delta_factor``, both ends connected iff
+    ``z > 0``. With ``init_factor=1`` and δ=0 every line stays connected."""
 
     name = "lines"
     key = "controllable_lines"
     decision_feature = "switch_state"
     variable_type = SensitivityVariableType.BRANCH_ADMITTANCE
 
-    def __init__(self, df: pd.DataFrame, init_lines_factor: float = 1.0, delta_lines_factor: float = 1.0,
-                 beta: float = 1.0, alpha_reg: float = 0.3) -> None:
+    def __init__(self, df: pd.DataFrame, parameters: BinaryLeverParameters | None = None) -> None:
         self.df = df
-        self.init_lines_factor = init_lines_factor
-        self.delta_lines_factor = delta_lines_factor
-        self.beta = beta
-        self.alpha_reg = alpha_reg
+        self.parameters = getattr(LeverParameters(), self.name) if parameters is None else parameters
 
     @classmethod
-    def build(cls, network: pn.Network, lines_df: pd.DataFrame, cfg: DictConfig) -> "ControllableLines":
-        """Build from a network and the controllable-lines CSV index (which lines to control).
+    def build(cls, network: pn.Network, lines_df: pd.DataFrame) -> "ControllableLines":
+        """Build from a network and the index of *lines_df* (which lines to control).
 
         Drops the listed lines already offline: a line can be switched off during the descent but not back on, and
         the zero-decision injection would otherwise reconnect it, changing the prepared topology.
@@ -48,14 +44,10 @@ class ControllableLines(_BinaryLevers):
         if not online.all():
             logger.info("ControllableLines: dropping %d already-offline listed line(s) from the levers "
                         "(a line can be switched off but not back on)", int((~online).sum()))
-        return cls(df=df[online], **cfg)
+        return cls(df=df[online])
 
     def baseline_logit(self) -> np.ndarray:
-        return np.full(len(self.df), float(self.init_lines_factor))
-
-    @property
-    def delta_factor(self) -> float:
-        return self.delta_lines_factor
+        return np.full(len(self.df), float(self.parameters.init_factor))
 
     def switch_scale(self, network: pn.Network) -> np.ndarray:
         """The series admittance ``1/|Z|`` a reconnection spans (0 -> y)."""

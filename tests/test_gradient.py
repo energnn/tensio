@@ -8,7 +8,8 @@
 
 ``data/ieee118_gradient_reference.npz`` holds the gradient of the hand-derived adjoint-fused path this
 one replaced (commit a7f22c2), at the zero decision and at an off-zero one; the two agreed to 2e-10
-there. It pins the loss, the relaxation and the adjoint wiring: a change to any of them that moves the
+there. The on/off families' part was rewritten when their ``alpha_reg`` prior was removed: the new gradient
+is the old reference minus that prior, to 2e-10. It pins the loss, the relaxation and the adjoint wiring: a change to any of them that moves the
 gradient fails here, locally and through the Ray batch.
 """
 import jax
@@ -20,16 +21,13 @@ import os
 
 import numpy as np
 import pytest
-import ray
 from energnn.graph import separate_graphs
 from omegaconf import DictConfig
 
 from tensio.problem import TensioProblem
-from tensio.process.gradient.adjoint import decision_gradient
-from tensio.process.simulation import TENSIO_DEFAULT_PARAMETERS, run_simulation
-from tensio.training.actor import TensioProblemRay
-from tensio.training.batch import TensioProblemBatch
-from tensio.training.sources import FileSource
+from tensio.process.objective.gradient import decision_gradient
+from tensio.process.objective.simulation import TENSIO_DEFAULT_PARAMETERS
+from tests.from_files import batch_from_files, problem_from_files
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _PATHS = dict(
@@ -39,10 +37,15 @@ _PATHS = dict(
     secondary_voltage_control_path=os.path.join(_TESTS_DIR, "data", "config", "secondary_voltage_control_zones.csv"),
 )
 _CFG = DictConfig({
-    "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 1.0},
-    "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 1.0},
-    "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-    "objective_function": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    "levers": {"parameters": {
+        "shunts": {"init_factor": 1.0, "delta_factor": 1.0},
+        "lines": {"init_factor": 1.0, "delta_factor": 1.0},
+        "zones": {"init_factor": 1.0, "delta_factor": 0.01},
+    }},
+    "loss": {
+        "selection": {"min_nominal_v": 200.0},
+        "parameters": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    },
 })
 _REFERENCE = np.load(os.path.join(_TESTS_DIR, "data", "ieee118_gradient_reference.npz"))
 _FAMILIES = ("controllable_shunts", "controllable_lines", "controllable_secondary_voltage_control_zones")
@@ -50,7 +53,7 @@ _FAMILIES = ("controllable_shunts", "controllable_lines", "controllable_secondar
 
 @pytest.fixture(scope="module")
 def problem() -> TensioProblem:
-    return TensioProblem.create(**_PATHS, cfg=_CFG)
+    return problem_from_files(**_PATHS, cfg=_CFG)
 
 
 def _decision(problem, tag: str):
@@ -69,20 +72,17 @@ def _assert_matches_reference(gradient, tag: str) -> None:
 
 @pytest.mark.parametrize("tag", ["zero", "off"])
 def test_gradient_matches_reference(problem, tag):
-    gradient, info = problem.get_gradient(decision=_decision(problem, tag))
+    gradient, info = problem.get_gradient(decision=_decision(problem, tag), step_with_metrics=True)
     _assert_matches_reference(gradient, tag)
     assert "retreat" not in info["compute_gradient"]
 
 
-def test_batch_gradient_matches_reference(problem):
+# Actors are separate processes: the driver's jax_enable_x64 does not reach them.
+@pytest.mark.parametrize("actor_pool", [{"JAX_ENABLE_X64": "1"}], indirect=True, ids=["x64"])
+def test_batch_gradient_matches_reference(problem, actor_pool):
     """Same gradient through the Ray actors, collation and padding the trainer uses."""
-    if not ray.is_initialized():
-        ray.init(ignore_reinit_error=True, num_cpus=3)
-    # Actors are separate processes: the driver's jax_enable_x64 does not reach them.
-    opts = {"runtime_env": {"env_vars": {"JAX_ENABLE_X64": "1"}}}
-    envs = [TensioProblemRay.options(**opts).remote() for _ in range(2)]
     paths = tuple(_PATHS[k] for k in ("network_path", "lines_path", "shunts_path", "secondary_voltage_control_path"))
-    batch = TensioProblemBatch.create(envs, [FileSource(*paths, _CFG)] * 2)
+    batch = batch_from_files([(*paths, _CFG)] * 2, actor_pool=actor_pool)
     decision, _ = batch.get_zero_decision()
     gradient, _ = batch.get_gradient(decision=decision)
     for member in separate_graphs(gradient):
@@ -113,9 +113,9 @@ def test_gradient_matches_finite_difference(problem):
             d.hyper_edge_sets[zones_key].feature_array[i, 0] += sign * h
             scores.append(process.get_score(decision=d)[0])
         fd.append((scores[0] - scores[1]) / (2 * h))
-    beta = process.controllable_secondary_voltage_control_zones.beta
+    beta = process.controllable_secondary_voltage_control_zones.parameters.beta
     np.testing.assert_allclose(np.asarray(gradient.hyper_edge_sets[zones_key].feature_array)[:, 0] / beta, fd,
-                               rtol=0.05, err_msg="svc")
+                               rtol=0.05, err_msg="zones")
 
     # Shunts are binary: compare theta = d(score)/dB (the gradient with the relaxation divided out) with a
     # nudge of b_per_section on the switched-on shunts. OLF's network cache ignores b_per_section, so off.
@@ -125,8 +125,7 @@ def test_gradient_matches_finite_difference(problem):
     sections = process.network.get_linear_shunt_compensator_sections(all_attributes=True)
     b = sections["b_per_section"][shunts.df.index].to_numpy()
     g = np.asarray(gradient.hyper_edge_sets["controllable_shunts"].feature_array)[:, 0]
-    prior = shunts.alpha_reg * z * sigma * (1 - sigma)
-    theta = (g / shunts.delta_shunt_factor - prior) / (shunts.beta * sigma * (1 - sigma) * b)
+    theta = g / shunts.parameters.delta_factor / (shunts.parameters.beta * sigma * (1 - sigma) * b)
     saved = dict(TENSIO_DEFAULT_PARAMETERS.provider_parameters)
     TENSIO_DEFAULT_PARAMETERS.provider_parameters = {**saved, "networkCacheEnabled": "false"}
     try:
@@ -138,11 +137,11 @@ def test_gradient_matches_finite_difference(problem):
             scores = []
             for sign in (1, -1):
                 process.network.update_linear_shunt_compensator_sections(id=sid, b_per_section=b0 + sign * eps)
-                run_simulation(process.network)
-                scores.append(process.objective_function(network=process.network, precomputed_converged=True)[0])
+                process.simulation.run(process.network)
+                scores.append(process.loss(process.network)[0])
             process.network.update_linear_shunt_compensator_sections(id=sid, b_per_section=b0)
             fd_b.append((scores[0] - scores[1]) / (2 * eps))
     finally:
         TENSIO_DEFAULT_PARAMETERS.provider_parameters = saved
-        process._solved_key = None
+        process.simulation.invalidate()
     np.testing.assert_allclose(theta[on], fd_b, rtol=0.1, atol=1e-3, err_msg="shunts")

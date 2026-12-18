@@ -16,6 +16,7 @@ import pandas as pd
 from omegaconf import DictConfig
 
 from tensio.process import TensioProcess
+from tests.from_files import process_from_files
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _FILES = dict(
@@ -25,10 +26,15 @@ _FILES = dict(
     secondary_voltage_control_path=os.path.join(_TESTS_DIR, "data", "config", "secondary_voltage_control_zones.csv"),
 )
 _CFG = DictConfig({
-    "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 1.0},
-    "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 1.0},
-    "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 1.0},
-    "objective_function": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    "levers": {"parameters": {
+        "shunts": {"init_factor": 1.0, "delta_factor": 1.0},
+        "lines": {"init_factor": 1.0, "delta_factor": 1.0},
+        "zones": {"init_factor": 1.0, "delta_factor": 1.0},
+    }},
+    "loss": {
+        "selection": {"min_nominal_v": 200.0},
+        "parameters": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    },
 })
 
 
@@ -47,7 +53,7 @@ def _empty_a_monitored_bus(process: TensioProcess) -> str:
     injections = {kind: getter(attributes=["voltage_level_id"]) for kind, getter in
                   [("generators", net.get_generators), ("loads", net.get_loads),
                    ("shunt_compensators", net.get_shunt_compensators)]}
-    for bus in process.objective_function.bus_to_optimize.index:
+    for bus in process.loss.bus_to_optimize.index:
         vl = bus_vl[bus]
         at_vl = branches[(branches.voltage_level1_id == vl) | (branches.voltage_level2_id == vl)].index
         here = {kind: df[df.voltage_level_id == vl].index for kind, df in injections.items()}
@@ -67,16 +73,16 @@ def _empty_a_monitored_bus(process: TensioProcess) -> str:
 
 
 def test_a_bus_left_with_nothing_connected_is_out_of_the_score_and_the_gradient():
-    process = TensioProcess.build_from_files(**_FILES, cfg=_CFG)
+    process = process_from_files(**_FILES, cfg=_CFG)
     bus = _empty_a_monitored_bus(process)
 
-    score, info = process.get_score(decision=_zero(process), get_info=True)
+    score, info = process.get_score(decision=_zero(process), step_with_metrics=True)
     assert info["compute_score"]["converged"] and np.isfinite(score)
-    v, *_ = process.objective_function.monitored_outputs(process.network)
-    monitored = process.objective_function.bus_to_optimize.index
+    v, *_ = process.loss.monitored_outputs(process.network)
+    monitored = process.loss.bus_to_optimize.index
     assert np.isnan(v[monitored.get_loc(bus)]) and np.isfinite(v).any()  # the buses behind it are cut off too
 
-    gradient, ginfo = process.get_gradient(decision=_zero(process))
+    gradient, ginfo = process.get_gradient(decision=_zero(process), step_with_metrics=True)
     assert not ginfo["compute_gradient"].get("retreat"), ginfo["compute_gradient"].get("error")
     for hes in gradient.hyper_edge_sets.values():
         assert np.isfinite(np.asarray(hes.feature_array)).all()

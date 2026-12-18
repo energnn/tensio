@@ -12,16 +12,29 @@ import pandas as pd
 import pytest
 from omegaconf import DictConfig
 
-from tensio.process import ControllableLines, ControllableSecondaryVoltageControlZones, ControllableShunts, TensioProcess
-
-_CFG = DictConfig(
-    {
-        "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 1.0},
-        "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 1.0},
-        "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-        "objective_function": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
-    }
+from tensio.process import (
+    ContinuousLeverParameters,
+    ControllableGenerators,
+    ControllableLines,
+    ControllableSecondaryVoltageControlZones,
+    ControllableShunts,
+    LeverParameters,
+    LossParameters,
+    TensioProcess,
 )
+from tests.from_files import process_from_files
+
+_CFG = DictConfig({
+    "levers": {"parameters": {
+        "shunts": {"init_factor": 1.0, "delta_factor": 1.0},
+        "lines": {"init_factor": 1.0, "delta_factor": 1.0},
+        "zones": {"init_factor": 1.0, "delta_factor": 0.01},
+    }},
+    "loss": {
+        "selection": {"min_nominal_v": 200.0},
+        "parameters": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    },
+})
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _NETWORK_PATH = os.path.join(_TESTS_DIR, "data", "networks", "ieee118.xiidm")
@@ -32,7 +45,7 @@ _SECONDARY_VOLTAGE_CONTROL_PATH = os.path.join(_TESTS_DIR, "data", "config", "se
 
 @pytest.fixture(scope="module")
 def process():
-    return TensioProcess.build_from_files(
+    return process_from_files(
         network_path=_NETWORK_PATH,
         lines_path=_LINES_PATH,
         shunts_path=_SHUNTS_PATH,
@@ -57,6 +70,9 @@ def _make_zero_decision(process: TensioProcess) -> SimpleNamespace:
             "controllable_secondary_voltage_control_zones": SimpleNamespace(
                 feature_array=np.zeros((len(process.controllable_secondary_voltage_control_zones.df), 1))
             ),
+            "controllable_generators": SimpleNamespace(
+                feature_array=np.zeros((len(process.controllable_generators.df), 1))
+            ),
         }
     )
 
@@ -78,28 +94,24 @@ class TestBuildFromFiles:
         assert not process.controllable_secondary_voltage_control_zones.df.empty
 
     def test_lines_to_optimize_has_thermal_limits(self, process):
-        df = process.objective_function.lines_to_optimize
+        df = process.loss.lines_to_optimize
         assert isinstance(df, pd.DataFrame)
         assert {"permanent_limit_1", "permanent_limit_2"}.issubset(df.columns)
 
     def test_twt_to_optimize_has_thermal_limits(self, process):
-        df = process.objective_function.twt_to_optimize
+        df = process.loss.twt_to_optimize
         assert isinstance(df, pd.DataFrame)
         assert {"permanent_limit_1", "permanent_limit_2"}.issubset(df.columns)
 
     def test_bus_to_optimize_has_voltage_limits(self, process):
-        df = process.objective_function.bus_to_optimize
+        df = process.loss.bus_to_optimize
         assert isinstance(df, pd.DataFrame)
         assert {"high_voltage_limit", "low_voltage_limit"}.issubset(df.columns)
 
     def test_cfg_parameters_are_stored(self, process):
-        obj = process.objective_function
-        cfg = _CFG.objective_function
-        assert obj.epsilon_i == pytest.approx(cfg.epsilon_i)
-        assert obj.epsilon_v == pytest.approx(cfg.epsilon_v)
-        assert obj.lambda_i == pytest.approx(cfg.lambda_i)
-        assert obj.lambda_v == pytest.approx(cfg.lambda_v)
-        assert obj.lambda_j == pytest.approx(cfg.lambda_j)
+        assert process.loss.parameters == LossParameters(**_CFG.loss.parameters)
+        assert process.levers.parameters == LeverParameters(**_CFG.levers.parameters)
+        assert process.controllable_secondary_voltage_control_zones.parameters.delta_factor == pytest.approx(0.01)
 
     def test_lever_metric_values_reuse_family_conversions(self, process):
         decision = _make_zero_decision(process)
@@ -155,6 +167,7 @@ class TestExtractContext:
             "controllable_shunts",
             "controllable_lines",
             "controllable_secondary_voltage_control_zones",
+            "controllable_generators",
         ):
             assert key in ctx.hyper_edge_sets, f"hyper_edge_set manquant : {key}"
 
@@ -170,13 +183,13 @@ class TestGetScore:
         assert score >= 0.0
 
     def test_without_info_compute_score_has_load_flow_status(self, process):
-        # The light (get_info=False) path still surfaces LF status so callers can
+        # The light (step_with_metrics=False) path still surfaces LF status so callers can
         # detect/reject a diverged step and inspect Newton-Raphson iterations.
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=False)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=False)
         assert set(infos["compute_score"].keys()) == {"converged", "n_lf_iterations"}
 
     def test_with_info_has_expected_keys(self, process):
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         expected_keys = {
             "converged",
             "line_overflow_score",
@@ -190,11 +203,11 @@ class TestGetScore:
         assert expected_keys.issubset(infos["compute_score"].keys())
 
     def test_with_info_score_matches_returned_score(self, process):
-        score, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        score, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         assert infos["compute_score"]["score"] == pytest.approx(score)
 
     def test_with_info_individual_terms_are_non_negative(self, process):
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         for key in (
             "line_overflow_score",
             "twt_overflow_score",
@@ -205,7 +218,7 @@ class TestGetScore:
             assert infos["compute_score"][key] >= 0.0, f"{key} must be non-negative"
 
     def test_with_info_has_delta_keys(self, process):
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         expected_delta_keys = {
             "delta_score",
             "delta_line_overflow_score",
@@ -217,7 +230,7 @@ class TestGetScore:
         assert expected_delta_keys.issubset(infos["compute_score"].keys())
 
     def test_with_info_has_monitoring_metrics(self, process):
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         expected_monitoring_keys = {
             "n_line_violations",
             "max_line_overflow_pu",
@@ -232,7 +245,7 @@ class TestGetScore:
         assert expected_monitoring_keys.issubset(infos["compute_score"]["other"].keys())
 
     def test_with_info_has_delta_monitoring_metrics(self, process):
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         expected_delta_monitoring_keys = {
             "delta_n_line_violations",
             "delta_max_line_overflow_pu",
@@ -247,20 +260,20 @@ class TestGetScore:
         assert expected_delta_monitoring_keys.issubset(infos["compute_score"].keys())
 
     def test_zero_decision_delta_score_is_zero(self, process):
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         assert infos["compute_score"]["delta_score"] == pytest.approx(0.0, abs=1e-6)
 
     def test_count_violations_matches_the_monitoring_metrics(self, process):
         """The score info carries no violation list; count_violations reads the solved state and agrees
         with the ``other`` counts of the same load flow."""
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         other = infos["compute_score"]["other"]
         assert "violations" not in infos["compute_score"]
         assert process.count_violations() == (other["n_line_violations"] + other["n_twt_violations"]
                                               + other["n_bus_v_high"] + other["n_bus_v_low"])
 
     def test_monitoring_metrics_are_non_negative(self, process):
-        _, infos = process.get_score(decision=_make_zero_decision(process), get_info=True)
+        _, infos = process.get_score(decision=_make_zero_decision(process), step_with_metrics=True)
         for key, val in infos["compute_score"]["other"].items():
             assert val >= 0.0, f"{key} must be non-negative"
 
@@ -312,7 +325,7 @@ class TestControllableShunts:
             decision.hyper_edge_sets["controllable_shunts"].feature_array *= 0
             delta = +10.0 if section_counts.iloc[i] == 0 else -10.0
             decision.hyper_edge_sets["controllable_shunts"].feature_array[i] = delta
-            _, infos = process.get_score(decision=decision, get_info=True)
+            _, infos = process.get_score(decision=decision, step_with_metrics=True)
             assert infos["compute_score"]["converged"], f"Simulation did not converge for shunt index {i}"
 
     def test_unitary_action_injection(self, process):
@@ -341,10 +354,10 @@ class TestControllableShunts:
 
 
 class TestControllableLines:
-    """Tests for line injection via _inject_decision.
+    """Tests for line injection via ``Levers.inject_decision``.
 
-    The line injection formula is: binary = (logit > 0) with logit = init_lines_factor + delta * delta_lines_factor.
-    With init_lines_factor=1.0 and delta_lines_factor=1.0: logit = 1.0 + delta.
+    The line injection formula is: binary = (logit > 0) with logit = init_factor + delta * delta_factor.
+    With init_factor=1.0 and delta_factor=1.0: logit = 1.0 + delta.
     A line disconnects when logit <= 0, i.e. delta <= -1.0.
     """
 
@@ -394,7 +407,7 @@ class TestControllableLines:
         for i in range(len(process.controllable_lines.df)):
             decision.hyper_edge_sets["controllable_lines"].feature_array *= 0
             decision.hyper_edge_sets["controllable_lines"].feature_array[i] = -1.0
-            _, infos = process.get_score(decision=decision, get_info=True)
+            _, infos = process.get_score(decision=decision, step_with_metrics=True)
             assert infos["compute_score"]["converged"], f"Simulation did not converge for line index {i}"
 
     def test_unitary_action_injection(self, process):
@@ -469,10 +482,10 @@ class TestGradientDescent:
 
 
 class TestControllableSecondaryVoltageControlZones:
-    """Tests for secondary voltage control zone injection via _inject_decision.
+    """Tests for secondary voltage control zone injection via ``Levers.inject_decision``.
 
-    The zone injection is continuous: new_target_v = initial_target_v + delta_svc_zones_factor * delta,
-    with delta_svc_zones_factor=0.01. Unlike shunts and lines, there is no binarization.
+    The zone injection is continuous: new_target_v = initial_target_v + delta_factor * delta,
+    with delta_factor=0.01. Unlike shunts and lines, there is no binarization.
     secondary voltage control zones directly set pilot bus voltage targets, so bus voltages (not just generator Q)
     distinguish zone actions.
     """
@@ -529,7 +542,7 @@ class TestControllableSecondaryVoltageControlZones:
         for i in range(len(process.controllable_secondary_voltage_control_zones.df)):
             decision.hyper_edge_sets["controllable_secondary_voltage_control_zones"].feature_array *= 0
             decision.hyper_edge_sets["controllable_secondary_voltage_control_zones"].feature_array[i] = 100.0
-            _, infos = process.get_score(decision=decision, get_info=True)
+            _, infos = process.get_score(decision=decision, step_with_metrics=True)
             assert infos["compute_score"]["converged"], \
                 f"Simulation did not converge for secondary voltage control zone index {i}"
 
@@ -553,3 +566,77 @@ class TestControllableSecondaryVoltageControlZones:
                 assert not np.allclose(bus_voltage_states[i], bus_voltage_states[j]), (
                     f"secondary voltage control zones {i} and {j} produced identical bus voltage profiles"
                 )
+
+
+class TestControllableGenerators:
+    """Generator voltage setpoints: continuous, ``target_v = initial_target_v + delta_factor·
+    nominal_v·delta`` (1 % of the nominal voltage per unit of delta by default), within the voltage limits."""
+
+    key = "controllable_generators"
+
+    def _target_v(self, process) -> np.ndarray:
+        return process.network.get_generators(attributes=["target_v"]).loc[
+            process.controllable_generators.df.index, "target_v"].to_numpy()
+
+    def test_levers_are_the_regulating_generators_no_zone_drives(self, process):
+        family = process.controllable_generators
+        assert isinstance(family, ControllableGenerators)
+        generators = process.network.get_generators(attributes=["voltage_regulator_on"])
+        units = process.network.get_extensions("secondaryVoltageControl", "units")
+        driven = set(units.index[units["participate"]])
+        assert driven and not driven & set(family.df.index)
+        assert set(family.df.index) == set(generators.index[generators["voltage_regulator_on"]]) - driven
+
+    def test_zero_delta_preserves_target_v(self, process):
+        initial = process.controllable_generators.df["target_v"].to_numpy()
+        process.get_score(decision=_make_zero_decision(process))
+        np.testing.assert_allclose(self._target_v(process), initial)
+
+    def test_unitary_injection_shifts_exactly_one_setpoint(self, process):
+        initial = process.controllable_generators.df["target_v"].to_numpy()
+        decision = _make_zero_decision(process)
+        family = process.controllable_generators
+        assert family.parameters.delta_factor == 0.01
+        low, high = family.bounds()
+        for i in (0, len(initial) // 2, len(initial) - 1):
+            decision.hyper_edge_sets[self.key].feature_array *= 0
+            decision.hyper_edge_sets[self.key].feature_array[i] = -0.5
+            _, infos = process.get_score(decision=decision, step_with_metrics=True)
+            assert infos["compute_score"]["converged"]
+            expected = initial.copy()
+            expected[i] -= 0.5 * 0.01 * family.nominal_v[i]
+            assert low[i] < expected[i] < high[i]
+            np.testing.assert_allclose(self._target_v(process), expected)
+
+    def test_generators_regulating_the_same_bus_move_together(self, process):
+        """One setpoint per regulated bus: the group moves by the mean of its deltas and shares the gradient."""
+        family = process.controllable_generators
+        df = family.df.copy()
+        df.iloc[1, df.columns.get_loc("regulated_bus_id")] = df["regulated_bus_id"].iloc[0]
+        shared = ControllableGenerators(df=df, parameters=ContinuousLeverParameters(delta_factor=2.0))
+        delta = np.zeros((len(df), 1))
+        delta[0], delta[2] = 1.0, 1.0
+        shift = shared.activation_logit(SimpleNamespace(feature_array=delta))
+        np.testing.assert_allclose(shift[:3], [1.0, 1.0, 2.0])
+        np.testing.assert_allclose(shared.relaxation(process.network)["scale"][:3], [0.5, 0.5, 1.0])
+
+    def test_setpoints_stop_at_the_voltage_limits(self, process):
+        """However large the delta, a setpoint stays within the voltage limits of its regulated bus, and the
+        gradient no longer pushes it further out."""
+        family = process.controllable_generators
+        low, high = family.bounds()
+        assert np.isfinite(low).all() and np.isfinite(high).all()
+        levels = process.network.get_voltage_levels(attributes=["low_voltage_limit", "high_voltage_limit"])
+        own = levels.loc[family.df["voltage_level_id"]]
+        target_v = family.df["target_v"].to_numpy()
+        np.testing.assert_allclose(low, np.minimum(own["low_voltage_limit"].to_numpy(), target_v))
+        np.testing.assert_allclose(high, np.maximum(own["high_voltage_limit"].to_numpy(), target_v))
+
+        for sign, bound in ((1.0, high), (-1.0, low)):
+            pushed = SimpleNamespace(feature_array=np.full((len(family.df), 1), sign * 1000.0))
+            np.testing.assert_allclose(family.target_v(pushed), bound)
+            outward = np.full(len(family.df), -sign)  # a descent step subtracts the gradient
+            np.testing.assert_array_equal(family.project_gradient(pushed, outward), 0.0)
+            np.testing.assert_array_equal(family.project_gradient(pushed, -outward), -outward)
+
+        process.get_score(decision=_make_zero_decision(process))  # leave the network at the zero decision

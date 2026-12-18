@@ -6,4 +6,16 @@
 #
 """tensio: tertiary voltage control as an energnn problem (a differentiable AC load flow over network levers)."""
 
-__version__ = "0.0.2.dev0"
+__version__ = "0.0.3.dev0"
+
+from .problem import TensioProblem  # noqa: E402 - after __version__, which the build reads from this file
+from .process import (  # noqa: E402
+    LeverParameters,
+    LeverSelection,
+    LossParameters,
+    LossSelection,
+    SimulationParameters,
+)
+
+__all__ = ["LeverParameters", "LeverSelection", "LossParameters", "LossSelection", "SimulationParameters", "TensioProblem",
+           "__version__"]

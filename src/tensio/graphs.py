@@ -48,6 +48,9 @@ class TensioGraphs(TensioStructures):
     ``_statistics_axis`` (``None`` for one problem, 1, the members, for a batch)."""
 
     _statistics_axis: int | None = None
+    #: Whether ``get_context`` returns the context's statistics on a metrics step. Off by default: the context
+    #: does not change between steps, and the statistics cost a deep copy of it. A batch sets it from its loader.
+    context_metrics: bool = False
 
     def _graph_out(self, graph: Graph) -> Graph:
         """The graph as handed to the caller."""
@@ -65,11 +68,13 @@ class TensioGraphs(TensioStructures):
     def get_zero_decision(self, step_with_metrics: bool = False, step: int | None = None) -> tuple[Graph, dict]:
         """``(zero_decision, metrics)``: its statistics on a metrics step.
 
+        The decision is a copy: a descent updates it in place, which must not move the problem's own zero.
+
         :param step: Training step (unused, kept for API compliance).
         """
         metrics = (get_graph_statistics(copy.deepcopy(self.zero_decision), axis=self._statistics_axis)
                    if step_with_metrics else {})
-        return self._graph_out(self.zero_decision), metrics
+        return self._graph_out(copy.deepcopy(self.zero_decision)), metrics
 
 
 def build_zero_decision(context: Graph) -> Graph:

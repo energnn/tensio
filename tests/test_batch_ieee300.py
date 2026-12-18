@@ -23,24 +23,25 @@ import numpy as np
 import pandas as pd
 import pypowsybl.network as pn
 import pytest
-import ray
 from energnn.graph import Graph
 from omegaconf import DictConfig
 
-from tensio.training.actor import TensioProblemRay
 from tensio.training.batch import TensioProblemBatch
-from tensio.training.sources import FileSource
+from tests.from_files import batch_from_files
 
 _CFG = DictConfig({
-    "controllable_shunts": {"init_shunt_factor": 1.0, "delta_shunt_factor": 0.2},
-    "controllable_lines": {"init_lines_factor": 1.0, "delta_lines_factor": 0.4},
-    "controllable_secondary_voltage_control_zones": {"init_svc_zones_factor": 1.0, "delta_svc_zones_factor": 0.01},
-    "objective_function": {"epsilon_i": 0.05, "epsilon_v": 0.05,
-                           "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    "levers": {"parameters": {
+        "shunts": {"init_factor": 1.0, "delta_factor": 0.2},
+        "lines": {"init_factor": 1.0, "delta_factor": 0.4},
+        "zones": {"init_factor": 1.0, "delta_factor": 0.01},
+    }},
+    "loss": {
+        "selection": {"min_nominal_v": 200.0},
+        "parameters": {"epsilon_i": 0.05, "epsilon_v": 0.05, "lambda_i": 1.0, "lambda_v": 1.0, "lambda_j": 0.01},
+    },
 })
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
-_PROJECT_ROOT = os.path.dirname(_TESTS_DIR)
 _DATA = os.path.join(_TESTS_DIR, "data")
 
 _IEEE118 = (os.path.join(_DATA, "networks", "ieee118.xiidm"),
@@ -62,18 +63,8 @@ def _ieee300_tensio_network(path: str) -> str:
     return path
 
 
-@pytest.fixture(scope="session")
-def ray_session():
-    if not ray.is_initialized():
-        ray.init(ignore_reinit_error=True, num_cpus=4,
-                 runtime_env={"working_dir": _PROJECT_ROOT,
-                              "excludes": ["/data/", "/scripts/*/outputs/", "*.whl",
-                                           "/.pytest_cache/", "/.ruff_cache/", "/src/*.egg-info/"]})
-    yield
-
-
 @pytest.fixture(scope="module")
-def batch(ray_session, tmp_path_factory) -> TensioProblemBatch:
+def batch(actor_pool, tmp_path_factory) -> TensioProblemBatch:
     i300 = _ieee300_tensio_network(str(tmp_path_factory.mktemp("ieee300") / "ieee300_fr.xiidm"))
     members = [
         (*_IEEE118, _CFG),
@@ -81,8 +72,7 @@ def batch(ray_session, tmp_path_factory) -> TensioProblemBatch:
          os.path.join(_IEEE300_CFG_DIR, "controllable_shunts.csv"),
          os.path.join(_IEEE300_CFG_DIR, "secondary_voltage_control_zones.csv"), _CFG),
     ]
-    envs = [TensioProblemRay.remote() for _ in range(len(members))]
-    return TensioProblemBatch.create(envs, [FileSource(*member) for member in members])
+    return batch_from_files(members, actor_pool=actor_pool)
 
 
 @pytest.fixture(scope="module")
@@ -92,7 +82,7 @@ def zero_decision(batch: TensioProblemBatch) -> Graph:
 
 
 def test_batch_has_two_members(batch):
-    assert len(batch.envs) == 2
+    assert len(batch.actors) == 2
 
 
 def test_both_scores_finite_and_ieee300_is_a_real_member(batch, zero_decision):
